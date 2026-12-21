@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/raw/
+data/processed/
+blockchain/node_modules/
+blockchain/cache/
+blockchain/artifacts/build-info/
+runtime/
+tools/
+*.log
+.DS_Store
+runtime_grid.log
