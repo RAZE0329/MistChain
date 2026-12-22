@@ -102,3 +102,9 @@ def test_fog_nodes_hold_back_what_they_reject_and_the_run_still_rechecks(data_fi
     sizes = {d: len(data[f"y_train_{d}"]) for d in range(1, 10)}
     report = recheck_run(net["config"], ledger_entries, net["models"], sizes, store)
     assert report["valid"], report["problems"]
+
+
+def test_crafted_attacks_are_refused_outside_the_simulator(data_file):
+    path, _ = data_file
+    with pytest.raises(ValueError, match="only runs in the simulator"):
+        run_federation(cfg(attack="minmax", n_attackers=2), path)
