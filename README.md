@@ -178,6 +178,8 @@ python -m bcfl_ids.distributed.watch http://127.0.0.1:9100                      
 
 **Scale on real data:** `--per-device K` splits each real device's traffic into K virtual devices, each holding every K-th record, so all of them train on captured N-BaIoT traffic with the device's full mix of classes. The full dataset is used when `python -m bcfl_ids.data` has converted it; otherwise the demo sample of the same records. Many devices share one worker process, but each keeps its own data, model and network requests.
 
+**Live detection at the edge:** with `--stream R`, each device replays its held-out records (real N-BaIoT traffic, never used in training) to its fog node at R records per second while it trains, and for `--linger` seconds after. The fog node, as the devices' gateway, classifies every record on arrival with the latest global model and counts flows, alerts, attack families and how many verdicts were right. N-BaIoT keeps each kind of traffic in its own file with no common clock, so records are replayed in a fixed shuffled order.
+
 **On separate computers:** start `run server`, then `run fog` for each node, then `run device` for each device, with `--host` and `--port`. `python -m bcfl_ids.distributed.run --help` lists the options.
 
 **Limits:** crafted attacks (Little Is Enough, Min-Max, Fang, adaptive) need every honest update of the round, so they run only in the simulator. Updates travel unsigned and unencrypted over plain HTTP, and fog nodes are trusted. In aggregate mode the server trusts each fog node's combined update.
