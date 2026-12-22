@@ -108,3 +108,16 @@ def test_crafted_attacks_are_refused_outside_the_simulator(data_file):
     path, _ = data_file
     with pytest.raises(ValueError, match="only runs in the simulator"):
         run_federation(cfg(attack="minmax", n_attackers=2), path)
+
+
+def test_virtual_devices_share_out_real_records_without_overlap(data_file):
+    path, clients = data_file
+    topo = scaled(per_source=3, n_fog=2)
+    assert len(topo.devices) == 27 and set(topo.fogs) == {"F000", "F001"}
+    for fog, members in topo.fogs.items():
+        assert len({topo.source[d][0] for d in members}) > 1  # each node serves a mix of device types
+    real = clients[0]
+    shares = [load_device(d, topo.source[d], path) for d in topo.devices if topo.source[d][0] == real.device]
+    rows = np.concatenate([s.x_train for s in shares])
+    assert len(rows) == len(real.x_train)
+    assert np.array_equal(np.sort(rows, axis=0), np.sort(real.x_train, axis=0))  # every real row, once
