@@ -139,3 +139,19 @@ def test_aggregating_fog_nodes_cut_server_traffic_and_keep_attackers_out(data_fi
     assert per_round["aggregate"] < 3 * update_size  # one combined update per fog node
     fog = runs["aggregate"]["timeline"][-1]["fog"]
     assert sum(f["rejected"] for f in fog.values()) == len(attackers)
+
+
+def test_fog_nodes_classify_live_traffic_with_the_latest_model(data_file):
+    path, _ = data_file
+    topo = scaled(per_source=1, n_fog=2)
+    net = run_federation(cfg(defence="fog", rounds=4), path, topology=topo, forward="aggregate", workers=2, stream_rate=20, linger=2, timeout=180)
+    assert net["error"] is None
+    final = net["fog_final"]
+    assert set(final) == {"F000", "F001"}
+    for counters in final.values():
+        d = counters["detect"]
+        assert d["flows"] > 0 and d["labelled"] == d["flows"]
+        assert d["model_round"] == 5  # the trained model, after round 4
+        assert sum(d["by_class"]) == d["flows"]
+    right = sum(c["detect"]["correct"] for c in final.values()) / sum(c["detect"]["labelled"] for c in final.values())
+    assert right > 0.8
