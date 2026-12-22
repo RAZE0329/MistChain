@@ -66,3 +66,17 @@ def test_endpoint_reports_errors_instead_of_dropping_the_connection():
             post(endpoint.url, "/missing", {})
     finally:
         endpoint.close()
+
+
+@pytest.mark.parametrize("defence,attack,attackers", [("fog", "sign_flip", [4, 8]), ("fog", "label_flip", [2]), ("proposed", "scaling", [1, 5, 9])])
+def test_processes_decide_exactly_as_the_simulator(data_file, defence, attack, attackers):
+    path, clients = data_file
+    config = cfg(defence=defence, attack=attack, n_attackers=len(attackers), attacker_ids=attackers)
+    sim = simulate(clients, config)
+    net = run_federation(config, path, timeout=180)
+    assert net["error"] is None and all("error" not in d for d in net["workers"].values())
+    assert comparable(net["records"]) == comparable(sim["records"])
+    assert [m["model_hash"] for m in net["models"]] == [h["model_hash"] for h in sim["history"]]
+    assert torch.equal(net["weights"], sim["weights"])
+    expected_fog = FOG_OF if defence == "fog" else dict.fromkeys(FOG_OF)
+    assert {r["client"]: r["fog"] for r in net["records"]} == expected_fog
