@@ -408,6 +408,11 @@ def fog_scale() -> dict:
     return json.loads(FOG_SCALE_FILE.read_text())
 
 
+@app.get("/fog-live")
+def fog_live_page() -> FileResponse:
+    return FileResponse(Path(FRONTEND) / "fog-live.html")
+
+
 @app.get("/")
 def index() -> FileResponse:
     return FileResponse(Path(FRONTEND) / "index.html")
