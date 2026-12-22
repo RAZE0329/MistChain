@@ -155,6 +155,7 @@ python -m experiments.explain_eval
 python -m experiments.build_demo        # deployed model and demo sample
 python -m experiments.fog_eval          # fog nodes against the central gate
 python -m experiments.fog_crowded       # fog nodes with attackers on one node
+python -m experiments.fog_scale         # server and fog load from 9 to 1,800 devices, as separate processes
 python -m experiments.write_results     # docs/RESULTS.md
 ```
 
@@ -181,6 +182,8 @@ python -m bcfl_ids.distributed.watch http://127.0.0.1:9100                      
 **Live detection at the edge:** with `--stream R`, each device replays its held-out records (real N-BaIoT traffic, never used in training) to its fog node at R records per second while it trains, and for `--linger` seconds after. The fog node, as the devices' gateway, classifies every record on arrival with the latest global model and counts flows, alerts, attack families and how many verdicts were right. N-BaIoT keeps each kind of traffic in its own file with no common clock, so records are replayed in a fixed shuffled order.
 
 **Live metrics:** the server's `/metrics` route returns the run's state, cumulative traffic, CPU and memory for the server and every fog node, and a per-round timeline.
+
+**Load at scale:** `python -m experiments.fog_scale` runs the federation at growing sizes (9 to 1,800 devices by default) in three set-ups, central gate, fog nodes forwarding updates, and fog nodes aggregating, and writes the measured server and fog load per round, with straight-line fits, to `artifacts/results/fog_scale.json`. Fog nodes share processes (one per CPU by default) to save memory, but each keeps its own address and state.
 
 **On separate computers:** start `run server`, then `run fog` for each node, then `run device` for each device, with `--host` and `--port`. `python -m bcfl_ids.distributed.run --help` lists the options.
 
