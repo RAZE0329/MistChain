@@ -80,3 +80,25 @@ def test_processes_decide_exactly_as_the_simulator(data_file, defence, attack, a
     assert torch.equal(net["weights"], sim["weights"])
     expected_fog = FOG_OF if defence == "fog" else dict.fromkeys(FOG_OF)
     assert {r["client"]: r["fog"] for r in net["records"]} == expected_fog
+
+
+def test_fog_nodes_hold_back_what_they_reject_and_the_run_still_rechecks(data_file, tmp_path):
+    path, _ = data_file
+    config = cfg(defence="fog", attack="sign_flip", n_attackers=2, attacker_ids=[4, 8])
+    net = run_federation(config, path, store_dir=str(tmp_path / "store"), timeout=180)
+    assert net["error"] is None
+    fog = net["traffic"]["fog"]
+    assert fog["A"]["held_back"] == 0 and fog["B"]["held_back"] == 3 and fog["C"]["held_back"] == 3
+    update_bytes = net["weights"].numel() * 4
+    assert fog["B"]["forwarded_bytes"] == 2 * 3 * update_bytes  # two of three devices, three rounds
+
+    # The server never received the rejected updates, but the fog nodes stored them, so an
+    # auditor can fetch every update by its on-chain hash and rerun every decision.
+    store = UpdateStore(tmp_path / "store")
+    for r in net["records"]:
+        store.get(cid_from_hash(r["update_hash"]))
+    ledger_entries = [{"round": r["round"], "client": r["client"], "score": r["score"], "rep_before": r["rep_before"], "update_hash": r["update_hash"]} for r in net["records"]]
+    data = np.load(path)
+    sizes = {d: len(data[f"y_train_{d}"]) for d in range(1, 10)}
+    report = recheck_run(net["config"], ledger_entries, net["models"], sizes, store)
+    assert report["valid"], report["problems"]
