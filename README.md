@@ -131,6 +131,7 @@ The full tables, method and limits are in [docs/RESULTS.md](docs/RESULTS.md).
 | `setup.sh`, `setup.bat` | One-time setup |
 | `start.sh`, `start.bat` | Start the demo |
 | `bcfl_ids/` | Data pipeline, model, attacks, defences, simulator, ledger, chain bridge, explanations |
+| `bcfl_ids/distributed/` | Devices, fog nodes and the aggregation server as separate processes |
 | `blockchain/` | `TrustLayer` Solidity contract, its tests, compiled artifact |
 | `backend/` | FastAPI service |
 | `frontend/` | Dashboard, with no external dependencies |
@@ -158,6 +159,26 @@ python -m experiments.write_results     # docs/RESULTS.md
 ```
 
 Tests: `python -m pytest` and, in `blockchain/`, `npx hardhat test`.
+
+## Fog nodes as separate processes
+
+In the simulator a fog node is a step inside one program. `bcfl_ids/distributed` runs every role as its own process, talking over HTTP: an aggregation server, fog nodes, and device processes.
+
+```bash
+python -m bcfl_ids.distributed.run local --rounds 3 --attack sign_flip --attacker-ids 4 8      # the 9 real devices, fog nodes A, B, C
+python -m bcfl_ids.distributed.run local --rounds 3 --defence proposed                           # no fog tier, for comparison
+python -m bcfl_ids.distributed.run local --per-device 100 --fogs 10 --forward aggregate \
+    --attack sign_flip --attack-share 0.1 --port 9100                                            # 900 devices behind 10 fog nodes
+python -m bcfl_ids.distributed.watch http://127.0.0.1:9100                                       # follow it live
+```
+
+**Each round:** a device fetches the global model from its fog node, trains on its own traffic and sends its update back. The fog node fetches the model from the server once for all its devices, gates its devices against their own median, and sends the server one batch with a verdict for every device. The server applies reputation and aggregation and writes every decision to the ledger. Updates the server does not receive are stored by the fog node, so the re-check can still fetch every update by its on-chain hash.
+
+**Forwarding:** with `--forward updates` the fog node passes on each update that passed, and the result equals the simulator's exactly (`tests/test_distributed.py`). With `--forward aggregate` it sends one combined update (its own trimmed mean), so the server's inbound traffic grows with the number of fog nodes, not devices.
+
+**On separate computers:** start `run server`, then `run fog` for each node, then `run device` for each device, with `--host` and `--port`. `python -m bcfl_ids.distributed.run --help` lists the options.
+
+**Limits:** crafted attacks (Little Is Enough, Min-Max, Fang, adaptive) need every honest update of the round, so they run only in the simulator. Updates travel unsigned and unencrypted over plain HTTP, and fog nodes are trusted. In aggregate mode the server trusts each fog node's combined update.
 
 ## Networked run with Flower
 
