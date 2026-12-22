@@ -121,3 +121,21 @@ def test_virtual_devices_share_out_real_records_without_overlap(data_file):
     rows = np.concatenate([s.x_train for s in shares])
     assert len(rows) == len(real.x_train)
     assert np.array_equal(np.sort(rows, axis=0), np.sort(real.x_train, axis=0))  # every real row, once
+
+
+def test_aggregating_fog_nodes_cut_server_traffic_and_keep_attackers_out(data_file):
+    path, _ = data_file
+    topo = scaled(per_source=2, n_fog=2)
+    attackers = [d for d in topo.devices if d % 3 == 0][:3]
+    config = cfg(defence="fog", attack="sign_flip", n_attackers=len(attackers), attacker_ids=attackers)
+    runs = {mode: run_federation(config, path, topology=topo, forward=mode, workers=2, timeout=180) for mode in ("updates", "aggregate")}
+    for result in runs.values():
+        assert result["error"] is None
+        last = result["records"][-len(topo.devices):]
+        assert {r["client"] for r in last if not r["included"]} == set(attackers)
+    per_round = {mode: r["timeline"][-1]["server"]["bytes_in"] for mode, r in runs.items()}
+    update_size = runs["updates"]["weights"].numel() * 4
+    assert per_round["updates"] > (len(topo.devices) - len(attackers)) * update_size  # every passing update
+    assert per_round["aggregate"] < 3 * update_size  # one combined update per fog node
+    fog = runs["aggregate"]["timeline"][-1]["fog"]
+    assert sum(f["rejected"] for f in fog.values()) == len(attackers)
