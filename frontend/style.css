@@ -107,6 +107,8 @@ p { margin: 0 0 8px; }
 }
 .tabs button:hover { background: var(--raised); }
 .tabs button[aria-selected="true"] { background: var(--raised); color: var(--text); font-weight: 600; }
+.tabs a.tab-link { color: var(--text-2); text-decoration: none; padding: 7px 12px; border-radius: 6px; }
+.tabs a.tab-link:hover { background: var(--raised); }
 .top-right { display: flex; align-items: center; gap: 10px; }
 .pill { font-size: 12.5px; padding: 3px 10px; border-radius: 99px; background: var(--raised); color: var(--text-2); white-space: nowrap; }
 .pill.ok { background: var(--good-bg); color: var(--good); }
