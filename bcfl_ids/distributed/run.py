@@ -1,0 +1,357 @@
+"""Start a federation of separate processes, or one role of it.
+
+On this computer, every role in its own process:
+
+    python -m bcfl_ids.distributed.run local --rounds 3                         # 9 devices, fog nodes A, B, C
+    python -m bcfl_ids.distributed.run local --defence proposed                 # no fog tier, for comparison
+    python -m bcfl_ids.distributed.run local --attack sign_flip --attacker-ids 4 8
+    python -m bcfl_ids.distributed.run local --per-device 100 --fogs 10 --forward aggregate --attack-share 0.1 --attack sign_flip
+
+`--per-device K` splits each of the nine real devices' traffic into K virtual devices (9K in all),
+spread over `--fogs` fog nodes. Every virtual device trains on its own share of real N-BaIoT records.
+
+One role per computer, for a real network (start the server first, then fog nodes, then devices):
+
+    python -m bcfl_ids.distributed.run server --host 0.0.0.0 --port 9100 --rounds 3
+    python -m bcfl_ids.distributed.run fog --name A --host 0.0.0.0 --port 9101 --server http://SERVER:9100
+    python -m bcfl_ids.distributed.run device --device 1 --server http://SERVER:9100 --report http://FOG_A:9101
+
+While a run is going, the server's /metrics route gives its live per-round timeline (see
+`python -m bcfl_ids.distributed.watch`).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import multiprocessing as mp
+import os
+import queue
+import random
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from .. import attacks as atk
+from ..config import DEFENCES, FOG_GROUPS, SimConfig
+from ..simulator import choose_attackers
+from .device import DEVICE_ATTACKS, Device, run_device, run_devices
+from .fog import FogNode
+from .server import FORWARD_MODES, AggregationServer
+from .topology import Topology, classic, data_label, load_device, scaled
+
+
+GRACE_SECONDS = 5.0
+
+
+def make_store(store_dir: str | None, ipfs_api: str | None):
+    if not store_dir:
+        return None
+    from ..storage import IpfsClient, UpdateStore
+
+    return UpdateStore(Path(store_dir), IpfsClient(ipfs_api) if ipfs_api else None)
+
+
+def make_ledger(chain_rpc: str | None):
+    if not chain_rpc:
+        return None
+    from ..chain import ChainLedger
+
+    return ChainLedger(chain_rpc)
+
+
+def pick_attackers(cfg: SimConfig, topology: Topology, share: float | None) -> list[int]:
+    """The classic federation picks attackers as the simulator does; a scaled one picks a share."""
+    if cfg.attack == "none":
+        return []
+    if cfg.attacker_ids:
+        return sorted(cfg.attacker_ids)
+    if share is not None:
+        k = round(share * len(topology.devices))
+        return sorted(random.Random(10_000 + cfg.seed).sample(topology.devices, k))
+    return choose_attackers(cfg)
+
+
+# Process entry points (top level, so they can be started with "spawn" on every platform) ----------
+
+def _server_main(cfg: dict, topology: dict, forward: str, store: tuple, chain_rpc: str | None, out: mp.Queue, timeout: float, port: int, data: str, stop) -> None:
+    torch.set_num_threads(1)
+    server = AggregationServer(SimConfig(**cfg), Topology.from_dict(topology), make_ledger(chain_rpc), make_store(*store), port=port, forward=forward, data=data).start()
+    out.put(("url", "server", server.endpoint.url))
+    finished = server.wait(timeout)
+    result = server.result()
+    if not finished:
+        result["error"] = result["error"] or f"timed out after {timeout:.0f} s"
+    out.put(("result", "server", result))
+    stop.wait()  # stays up while fog nodes keep detecting, so /metrics can still be read
+    server.endpoint.close()
+
+
+def _fog_main(groups: dict[str, list[int]], server_url: str, cos_min: float, ratio_max: float, forward: str, store: tuple, out: mp.Queue, stop) -> None:
+    """One or more fog nodes. Each keeps its own address, state and threads; sharing a process
+    only saves memory (every Python process that loads PyTorch takes a few hundred MB)."""
+    torch.set_num_threads(1)
+    nodes = [FogNode(name, devices, server_url, cos_min, ratio_max, make_store(*store), forward=forward).start() for name, devices in groups.items()]
+    for node in nodes:
+        out.put(("url", node.name, node.endpoint.url))
+    stop.wait()
+    for node in nodes:
+        node.close()
+
+
+def _worker_main(worker: int, devices: list[int], topology: dict, data_path: str | None, max_rows: int | None, server_url: str, report: dict, cfg: dict, out: mp.Queue, stream_rate: float, linger: float) -> None:
+    torch.set_num_threads(1)
+    try:
+        topo = Topology.from_dict(topology)
+        config = SimConfig(**cfg)
+        hosted = [Device(load_device(d, topo.source[d], data_path, max_rows, config.seed), server_url, report[d], config) for d in devices]
+        out.put(("worker", worker, {"rounds": run_devices(hosted, stream_rate, linger)}))
+    except Exception as exc:
+        out.put(("worker", worker, {"error": f"{type(exc).__name__}: {exc}"}))
+
+
+def _fog_status(urls: dict[str, str]) -> dict[str, dict]:
+    from .wire import WireError, post
+
+    found = {}
+    for name, url in urls.items():
+        try:
+            found[name] = post(url, "/status", {}, timeout=5, wait_for=0)[0]["traffic"]
+        except WireError:
+            pass
+    return found
+
+
+def _wait_for(out: mp.Queue, kind: str, name, deadline: float, seen: dict, watch: list | None = None):
+    """The next message of this kind from this sender. Fails early if a watched process has died."""
+    while (kind, name) not in seen:
+        if time.monotonic() > deadline:
+            raise TimeoutError(f"no {kind} from {name}")
+        try:
+            item = out.get(timeout=1.0)
+        except queue.Empty:
+            for p in watch or []:
+                if p.exitcode not in (None, 0):
+                    raise RuntimeError(f"process {p.name} stopped with exit code {p.exitcode} (out of memory?)") from None
+            continue
+        seen[(item[0], item[1])] = item[2]
+    return seen.pop((kind, name))
+
+
+def run_federation(
+    cfg: SimConfig,
+    data_path: str | None = None,
+    store_dir: str | None = None,
+    ipfs_api: str | None = None,
+    chain_rpc: str | None = None,
+    timeout: float = 600.0,
+    topology: Topology | None = None,
+    forward: str = "updates",
+    workers: int | None = None,
+    max_rows: int | None = None,
+    attack_share: float | None = None,
+    server_port: int = 0,
+    stream_rate: float = 0.0,
+    linger: float = 0.0,
+    fog_processes: int | None = None,
+) -> dict:
+    """Run one federation: a server process, fog node processes and device worker processes.
+
+    Fog nodes are spread over `fog_processes` processes (default: one per CPU), each node with its own
+    address. Devices are spread over `workers` processes the same way.
+
+    With no topology, the nine real devices run one per process, behind fog nodes A, B and C if the
+    defence has a fog tier. With the same seed that run equals the simulator's.
+    """
+    if cfg.attack in atk.CRAFTED_ATTACKS or cfg.attack not in DEVICE_ATTACKS:
+        raise ValueError(f"{cfg.attack} needs every honest update of the round, so it only runs in the simulator")
+    topology = topology or classic(cfg.defence)
+    attackers = pick_attackers(cfg, topology, attack_share)
+    cfg = SimConfig(**{**cfg.to_dict(), "attacker_ids": attackers, "n_attackers": len(attackers)})
+    workers = workers or min(len(topology.devices), os.cpu_count() or 1)
+    store = (store_dir, ipfs_api)
+
+    ctx = mp.get_context("spawn")
+    out = ctx.Queue()
+    stop = ctx.Event()
+    started = time.monotonic()
+    deadline = started + timeout
+    seen: dict = {}
+    processes = [ctx.Process(target=_server_main, args=(cfg.to_dict(), topology.to_dict(), forward, store, chain_rpc, out, timeout, server_port, data_label(data_path), stop), daemon=True, name="server")]
+    processes[0].start()
+    try:
+        server_url = _wait_for(out, "url", "server", deadline, seen, processes)
+        fog_urls = {}
+        names = sorted(topology.fogs)
+        hosts = min(len(names), fog_processes or os.cpu_count() or 1)
+        for i in range(hosts):
+            groups = {name: topology.fogs[name] for name in names[i::hosts]}
+            p = ctx.Process(target=_fog_main, args=(groups, server_url, cfg.cos_min, cfg.ratio_max, forward, store, out, stop), daemon=True, name=f"fog-host-{i}")
+            p.start()
+            processes.append(p)
+        for name in names:
+            fog_urls[name] = _wait_for(out, "url", name, deadline, seen, processes)
+        report = {d: fog_urls[f] if f is not None else server_url for d, f in topology.fog_of.items()}
+        shares = [topology.devices[i::workers] for i in range(workers)]
+        for i, devices in enumerate(shares):
+            p = ctx.Process(target=_worker_main, args=(i, devices, topology.to_dict(), data_path, max_rows, server_url, report, cfg.to_dict(), out, stream_rate, linger), daemon=True, name=f"devices-{i}")
+            p.start()
+            processes.append(p)
+        result = _wait_for(out, "result", "server", deadline + 5, seen, processes)
+        result["workers"] = {i: _wait_for(out, "worker", i, time.monotonic() + 15 + linger, seen) for i in range(len(shares))}
+        result["fog_final"] = _fog_status(fog_urls)  # counters after the last live traffic
+        if linger:
+            time.sleep(GRACE_SECONDS)  # a dashboard polling /metrics catches the final counters
+    finally:
+        stop.set()
+        for p in processes:
+            p.join(timeout=5)
+            if p.is_alive():
+                p.terminate()
+    errors = [w["error"] for w in result["workers"].values() if "error" in w]
+    result["error"] = result["error"] or (errors[0] if errors else None)
+    result["weights"] = torch.from_numpy(result["weights"])
+    result["attacker_ids"] = attackers
+    result["processes"] = len(processes)
+    result["data"] = data_label(data_path)
+    result["wall_seconds"] = time.monotonic() - started
+    return result
+
+
+def _config(args) -> SimConfig:
+    ids = list(args.attacker_ids or [])
+    return SimConfig(attack=args.attack, n_attackers=len(ids) or args.attackers, defence=args.defence, rounds=args.rounds, seed=args.seed, batch_size=args.batch_size, attacker_ids=ids)
+
+
+def evaluate(result: dict, data_path: str | None) -> dict:
+    """Accuracy of the final model on the real devices' held-out traffic."""
+    from ..config import DEVICE_IDS
+    from ..metrics import summarise
+    from ..model import Detector, load_flat
+    from ..scaler import aggregate_robust, client_stats
+    from ..simulator import evaluate_cube
+
+    clients = [load_device(d, None, data_path) for d in DEVICE_IDS]
+    model = Detector()
+    load_flat(model, result["weights"])
+    scale = aggregate_robust([client_stats(np.asarray(c.x_train)) for c in clients], 3)  # evaluation only, honest statistics
+    return summarise(evaluate_cube(model, clients, scale))
+
+
+def _summary(result: dict, data_path: str | None) -> None:
+    print(f"{len(result['topology']['devices'])} devices, {len(set(v for v in result['topology']['fog_of'].values() if v))} fog nodes, "
+          f"{len(result['attacker_ids'])} attackers, forwarding {result['forward']}, data: {result['data']}")
+    print(f"{result['processes']} processes, {result['wall_seconds']:.1f} s")
+    for t in result["timeline"]:
+        fog_in = sum(f["bytes_in"] for f in t["fog"].values())
+        print(f"round {t['round']}: {t['accepted']} of {t['devices']} updates used, {t['rejected']} rejected, {t['seconds']:.2f} s, "
+              f"server in {t['server']['bytes_in'] / 1e6:.2f} MB, fog in {fog_in / 1e6:.2f} MB")
+    malicious = set(result["attacker_ids"])
+    last = result["records"][-len(result["topology"]["devices"]):]
+    if malicious:
+        caught = sum(1 for r in last if r["client"] in malicious and not r["included"])
+        wrong = sum(1 for r in last if r["client"] not in malicious and not r["gate_passed"])
+        print(f"last round: {caught} of {len(malicious)} attackers kept out, {wrong} honest devices rejected")
+    for name, f in sorted((result.get("fog_final") or result["traffic"]["fog"]).items()):
+        d = f.get("detect", {})
+        if d.get("flows"):
+            right = f", {d['correct'] / d['labelled']:.1%} right (attack vs benign)" if d.get("labelled") else ""
+            print(f"fog {name}: classified {d['flows']} live records, {d['alerts']} alerts{right}, {1000 * d['infer_seconds'] / d['flows']:.3f} ms per record")
+    m = evaluate(result, data_path)
+    print(f"macro F1 {m['macro_f1']:.3f}, attack recall {m['attack_recall']:.4f}, benign recall {m['benign_recall']:.4f}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="role", required=True)
+
+    def run_options(p):
+        p.add_argument("--rounds", type=int, default=3)
+        p.add_argument("--defence", default="fog", choices=sorted(DEFENCES))
+        p.add_argument("--attack", default="none", choices=sorted(DEVICE_ATTACKS))
+        p.add_argument("--attackers", type=int, default=0, help="how many attackers, chosen from the seed")
+        p.add_argument("--attacker-ids", type=int, nargs="*", help="which devices attack")
+        p.add_argument("--seed", type=int, default=1)
+        p.add_argument("--batch-size", type=int, default=256)
+        p.add_argument("--store", help="folder for the update store")
+        p.add_argument("--ipfs", help="IPFS API address, such as http://127.0.0.1:5901")
+        p.add_argument("--data", help="a .npz laid out like artifacts/demo/demo_data.npz, or data/processed")
+
+    local = sub.add_parser("local", help="every role on this computer")
+    run_options(local)
+    local.add_argument("--per-device", type=int, default=0, help="virtual devices per real device (0: the nine real devices)")
+    local.add_argument("--fogs", type=int, default=None, help="fog nodes for a scaled run (0: none)")
+    local.add_argument("--forward", default="updates", choices=FORWARD_MODES)
+    local.add_argument("--attack-share", type=float, help="share of devices that attack, in a scaled run")
+    local.add_argument("--max-rows", type=int, help="training rows per device, at most")
+    local.add_argument("--workers", type=int, help="device worker processes (default: one per CPU)")
+    local.add_argument("--fog-processes", type=int, help="processes the fog nodes are spread over (default: one per CPU)")
+    local.add_argument("--port", type=int, default=0, help="server port, so /metrics can be watched")
+    local.add_argument("--stream", type=float, default=0.0, help="live traffic records per second per device, classified at its fog node")
+    local.add_argument("--linger", type=float, default=0.0, help="seconds to keep streaming after training, with the final model")
+    local.add_argument("--chain", help="RPC address of a chain to record on, such as http://127.0.0.1:8545")
+    local.add_argument("--timeout", type=float, default=3600)
+    local.add_argument("--json", help="write the result here")
+
+    server = sub.add_parser("server", help="the aggregation server")
+    run_options(server)
+    server.add_argument("--forward", default="updates", choices=FORWARD_MODES)
+    server.add_argument("--chain")
+    server.add_argument("--host", default="127.0.0.1")
+    server.add_argument("--port", type=int, default=9100)
+
+    fog = sub.add_parser("fog", help="one fog node of the classic federation")
+    fog.add_argument("--name", required=True, choices=sorted(FOG_GROUPS))
+    fog.add_argument("--server", required=True)
+    fog.add_argument("--host", default="127.0.0.1")
+    fog.add_argument("--port", type=int, default=9101)
+    fog.add_argument("--forward", default="updates", choices=FORWARD_MODES)
+    fog.add_argument("--cos-min", type=float, default=SimConfig.cos_min)
+    fog.add_argument("--ratio-max", type=float, default=SimConfig.ratio_max)
+    fog.add_argument("--store")
+    fog.add_argument("--ipfs")
+
+    device = sub.add_parser("device", help="one device of the classic federation")
+    run_options(device)
+    device.add_argument("--device", type=int, required=True)
+    device.add_argument("--server", required=True)
+    device.add_argument("--report", help="its fog node's address; the server's if it has none")
+
+    args = parser.parse_args()
+    torch.set_num_threads(1)
+    if args.role == "local":
+        cfg = _config(args)
+        topology = None
+        if args.per_device:
+            n_fog = args.fogs if args.fogs is not None else max(1, args.per_device * 9 // 50)
+            topology = scaled(args.per_device, n_fog)
+        result = run_federation(cfg, args.data, args.store, args.ipfs, args.chain, args.timeout, topology, args.forward, args.workers, args.max_rows, args.attack_share, args.port, args.stream, args.linger, args.fog_processes)
+        if result["error"]:
+            raise SystemExit(f"run failed: {result['error']}")
+        _summary(result, args.data)
+        if args.json:
+            Path(args.json).write_text(json.dumps({k: v for k, v in result.items() if k != "weights"}, indent=1, default=str))
+    elif args.role == "server":
+        cfg = _config(args)
+        cfg.attacker_ids = []
+        srv = AggregationServer(cfg, classic(cfg.defence), make_ledger(args.chain), make_store(args.store, args.ipfs), args.host, args.port, args.forward).start()
+        print(f"server listening on {srv.endpoint.url}", flush=True)
+        srv.wait(timeout=24 * 3600)
+        print(json.dumps({"models": srv.result()["models"], "error": srv.error}, indent=1))
+    elif args.role == "fog":
+        node = FogNode(args.name, list(FOG_GROUPS[args.name]), args.server, args.cos_min, args.ratio_max, make_store(args.store, args.ipfs), args.host, args.port, args.forward).start()
+        print(f"fog node {args.name} listening on {node.endpoint.url}, serving devices {node.devices}", flush=True)
+        try:
+            while True:
+                time.sleep(3600)
+        except KeyboardInterrupt:
+            node.close()
+    else:
+        cfg = _config(args)
+        rounds = run_device(args.device, load_device(args.device, None, args.data), args.server, args.report or args.server, cfg)
+        print(f"device {args.device}: trained {rounds} rounds")
+
+
+if __name__ == "__main__":
+    main()

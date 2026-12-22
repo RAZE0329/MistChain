@@ -1,0 +1,232 @@
+"""A fog node as its own process: it sits between its devices and the server.
+
+It does three jobs for the server:
+- Hands out each round's global model and the feature scale to its devices, fetching each from the
+  server once, so the server sends one copy per fog node instead of one per device.
+- Gates its devices' updates against its own group's median, close to where they came from.
+- Forwards the result as one batch: a verdict for every device plus either the updates that passed
+  ("updates") or one combined update ("aggregate"). Updates the server will not receive are put in
+  the shared update store from here, so an auditor can still fetch every update by its hash.
+
+It is also the intrusion detector at the edge. As its devices' gateway it sees their traffic, so it
+classifies each record that reaches /traffic with the latest global model, as it arrives, and keeps
+live counts of flows, alerts and attack families.
+"""
+from __future__ import annotations
+
+import threading
+import time
+
+import numpy as np
+import torch
+
+from ..config import BENIGN, CLASSES, DEFENCES
+from ..defences import aggregate, is_included, score_updates
+from ..model import Detector, load_flat
+from ..simulator import update_bytes, weights_hash
+from .wire import Endpoint, WireError, post, process_stats
+
+
+class FogNode:
+    def __init__(self, name: str, devices: list[int], server_url: str, cos_min: float, ratio_max: float, store=None, host: str = "127.0.0.1", port: int = 0, forward: str = "updates") -> None:
+        self.name = name
+        self.devices = sorted(devices)
+        self.server_url = server_url
+        self.cos_min = cos_min
+        self.ratio_max = ratio_max
+        self.store = store
+        self.forward = forward
+        self.pending: dict[int, dict[int, dict]] = {}  # round -> device -> update
+        self.forwarded_bytes = 0
+        self.fetched_bytes = 0  # models and scale fetched from the server
+        self.held_back = 0  # updates not sent on to the server: rejected ones, or all of them when aggregating
+        self.rejected = 0  # updates that failed this node's gate
+        self.gate_seconds = 0.0
+        self.rounds_done = 0
+        self.detect = {"flows": 0, "alerts": 0, "labelled": 0, "correct": 0, "by_class": [0] * len(CLASSES), "infer_seconds": 0.0, "model_round": 0}
+        self._model = Detector()
+        self._model_round = 0
+        self._detect_lock = threading.Lock()
+        self._round: tuple[dict, np.ndarray] | None = None  # latest round announcement, cached
+        self._detect_with: tuple[int, np.ndarray] | None = None  # (model version, weights) for detection
+        self._done: dict | None = None  # the server's word that the run is over
+        self._scale: tuple[dict, np.ndarray] | None = None
+        self._lock = threading.Lock()
+        self._fetch_lock = threading.Lock()
+        self._send_lock = threading.Lock()
+        routes = {"/update": self._update, "/round": self._next_round, "/scale": self._get_scale, "/status": self._status, "/traffic": self._traffic}
+        self.endpoint = Endpoint(routes, host, port)
+
+    # Model distribution ------------------------------------------------------------------------
+
+    def _fetch(self, path: str, header: dict) -> tuple[dict, np.ndarray | None]:
+        reply, payload = post(self.server_url, path, {**header, "url": self.endpoint.url})
+        self.fetched_bytes += 0 if payload is None else payload.nbytes
+        return reply, payload
+
+    def _next_round(self, header: dict, payload) -> tuple[dict, np.ndarray | None]:
+        """A device asks for the round after `after`. Only one request per round reaches the server."""
+        after = int(header.get("after", 0))
+        cached = self._round
+        if cached and cached[0].get("round", 0) > after:
+            return cached
+        if self._done is not None:
+            return self._done, None
+        with self._fetch_lock:
+            cached = self._round
+            if cached and cached[0].get("round", 0) > after:
+                return cached
+            if self._done is not None:
+                return self._done, None
+            reply, weights = self._fetch("/round", {"after": after, "fog": self.name})
+            if "round" in reply:
+                self._round = (reply, weights)
+                self._detect_with = (int(reply["round"]), weights)
+            elif reply.get("done"):
+                self._done = reply  # every later request gets this, without asking the server again
+                if weights is not None:
+                    self._detect_with = (int(reply["final_round"]) + 1, weights)  # the trained model
+                weights = None
+            return reply, weights
+
+    def _fetch_final(self, last_round: int) -> None:
+        try:
+            self._next_round({"after": last_round}, None)
+        except WireError:
+            pass  # the server has already gone; detection keeps the last announced model
+
+    def _get_scale(self, header: dict, payload) -> tuple[dict, np.ndarray | None]:
+        if self._scale:
+            return self._scale
+        with self._fetch_lock:
+            if self._scale:
+                return self._scale
+            reply, data = self._fetch("/scale", {"fog": self.name})
+            if reply.get("ready"):
+                self._scale = (reply, data)
+            return reply, data
+
+    # Gating --------------------------------------------------------------------------------------
+
+    def _status(self, header: dict, payload) -> tuple[dict, None]:
+        return {"fog": self.name, "devices": len(self.devices), "forward": self.forward, "traffic": self.traffic()}, None
+
+    def traffic(self) -> dict:
+        with self._detect_lock:
+            detect = {**self.detect, "by_class": list(self.detect["by_class"]), "infer_seconds": round(self.detect["infer_seconds"], 6)}
+        return {
+            **self.endpoint.traffic(), "forwarded_bytes": self.forwarded_bytes, "fetched_bytes": self.fetched_bytes,
+            "held_back": self.held_back, "rejected": self.rejected, "gate_seconds": round(self.gate_seconds, 6), "rounds": self.rounds_done,
+            "detect": detect, **process_stats(),
+        }
+
+    # Detection ---------------------------------------------------------------------------------
+
+    def _traffic(self, header: dict, payload: np.ndarray) -> tuple[dict, None]:
+        """Records of traffic passing through this gateway, classified on arrival with the latest model.
+
+        Labels, when sent, come from the dataset and are used only to count correct verdicts.
+        """
+        device = int(header["device"])
+        if device not in self.devices:
+            raise WireError(f"fog node {self.name} does not serve device {device}")
+        current, scale = self._detect_with, self._scale
+        if current is None or scale is None:
+            return {"ready": False}, None
+        x = payload.astype(np.float32).reshape(-1, len(scale[1]) // 2)
+        mean, std = np.split(scale[1], 2)
+        started = time.perf_counter()
+        with self._detect_lock:
+            round_no = current[0]
+            if round_no != self._model_round:
+                load_flat(self._model, torch.from_numpy(current[1].astype(np.float32)))
+                self._model_round = round_no
+            with torch.no_grad():
+                pred = self._model(torch.from_numpy(np.clip((x - mean) / std, -10, 10).astype(np.float32))).argmax(1).numpy()
+            d = self.detect
+            d["flows"] += len(pred)
+            d["alerts"] += int((pred != BENIGN).sum())
+            for cls, count in zip(*np.unique(pred, return_counts=True)):
+                d["by_class"][int(cls)] += int(count)
+            labels = header.get("labels")
+            if labels is not None:
+                d["labelled"] += len(labels)
+                d["correct"] += int(((np.asarray(labels) != BENIGN) == (pred != BENIGN)).sum())
+            d["infer_seconds"] += time.perf_counter() - started
+            d["model_round"] = round_no
+        return {"ok": True, "alerts": int((pred != BENIGN).sum()), "model_round": round_no}, None
+
+    def _update(self, header: dict, payload: np.ndarray) -> tuple[dict, None]:
+        device, round_no = int(header["device"]), int(header["round"])
+        if device not in self.devices:
+            raise WireError(f"fog node {self.name} does not serve device {device}")
+        with self._lock:
+            box = self.pending.setdefault(round_no, {})
+            if device in box:
+                raise WireError(f"device {device} already sent an update for round {round_no}")
+            box[device] = {"n": int(header["n"]), "update": torch.from_numpy(payload.astype(np.float32))}
+            ready = len(box) == len(self.devices)
+            if ready:
+                del self.pending[round_no]
+        if ready:
+            self._gate_and_forward(round_no, box)
+        return {"ok": True, "fog": self.name}, None
+
+    def _gate_and_forward(self, round_no: int, box: dict[int, dict]) -> None:
+        started = time.perf_counter()
+        stack = torch.stack([box[d]["update"] for d in self.devices])
+        verdicts = score_updates(stack, self.cos_min, self.ratio_max)
+        announcement = self._round[0] if self._round and self._round[0].get("round") == round_no else {}
+        if self.forward == "aggregate" and not announcement:
+            raise WireError(f"fog node {self.name} has no announcement for round {round_no}")
+        probation = set(announcement.get("probation", []))
+        defence = DEFENCES[announcement["defence"]] if announcement else None
+
+        items, passing, included_rows = [], [], []
+        for i, (d, v) in enumerate(zip(self.devices, verdicts)):
+            update = box[d]["update"]
+            self.rejected += not v.passed
+            item = {"device": d, "n": box[d]["n"], "verdict": v.to_dict(), "update_hash": weights_hash(update), "forwarded": False}
+            if self.forward == "updates":
+                item["forwarded"] = v.passed
+                if v.passed:
+                    passing.append(update.numpy())
+            else:
+                rep_before = 0 if d in probation else 100  # only whether the device is on probation matters
+                item["included"] = is_included(v, defence, rep_before)
+                if item["included"]:
+                    included_rows.append(i)
+            if not item["forwarded"]:
+                self.held_back += 1
+                if self.store is not None:
+                    self.store.put(update_bytes(update))
+            items.append(item)
+
+        header = {"fog": self.name, "round": round_no, "mode": self.forward, "items": items}
+        if self.forward == "updates":
+            payload = np.concatenate(passing) if passing else None
+        else:
+            payload, weight = None, 0.0
+            if included_rows:
+                sizes = torch.tensor([float(box[self.devices[i]]["n"]) for i in included_rows])
+                n = len(included_rows)
+                trim = max(int(announcement["trim"]), n * int(announcement["trim"]) // 9)
+                payload = aggregate(stack[included_rows], sizes, defence.agg, trim, int(announcement["krum_f"])).numpy()
+                weight = float(sizes.sum())
+            header["weight"] = weight
+        self.gate_seconds += time.perf_counter() - started
+        self.rounds_done += 1
+        self.forwarded_bytes += 0 if payload is None else payload.nbytes
+        header["traffic"] = self.traffic()
+        with self._send_lock:  # one batch at a time, in round order
+            post(self.server_url, "/fog_batch", header, payload)
+        if announcement and round_no >= int(announcement.get("rounds", 0)):
+            # After the last round, fetch the trained model for detection, whatever the devices do.
+            threading.Thread(target=self._fetch_final, args=(round_no,), daemon=True).start()
+
+    def start(self) -> "FogNode":
+        self.endpoint.start()
+        return self
+
+    def close(self) -> None:
+        self.endpoint.close()

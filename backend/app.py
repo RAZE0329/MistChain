@@ -379,6 +379,40 @@ def get_results() -> dict:
     return results
 
 
+# Live fog load page ------------------------------------------------------------------------------
+# The page polls these two routes. /api/fog/live relays the aggregation server's own metrics, so the
+# browser talks only to this backend; /api/fog/scale serves the measured scale runs for the forecast.
+FOG_SERVER = os.environ.get("BCFL_FOG_SERVER", "http://127.0.0.1:9100")
+FOG_SCALE_FILE = Path(os.environ.get("BCFL_FOG_SCALE", str(ROOT / "artifacts" / "results" / "fog_scale.json")))
+
+
+@app.get("/api/fog/live")
+def fog_live(since: int = 0) -> dict:
+    """The server's /metrics: cumulative counters, plus the timeline rows after the first `since`.
+
+    `live` asks the server to read every fog node's counters now, not as of its last batch, because
+    fog nodes keep classifying traffic between rounds and after training ends."""
+    from bcfl_ids.distributed.wire import WireError, post
+
+    try:
+        header, _ = post(FOG_SERVER, "/metrics", {"since": max(0, since), "live": True}, timeout=5, wait_for=0)
+    except (WireError, OSError) as exc:  # OSError covers a server that accepts but never answers
+        raise HTTPException(503, f"Nothing answered at {FOG_SERVER}.") from exc
+    return header
+
+
+@app.get("/api/fog/scale")
+def fog_scale() -> dict:
+    if not FOG_SCALE_FILE.is_file():
+        raise HTTPException(404, f"No scale measurements at {FOG_SCALE_FILE}")
+    return json.loads(FOG_SCALE_FILE.read_text())
+
+
+@app.get("/fog-live")
+def fog_live_page() -> FileResponse:
+    return FileResponse(Path(FRONTEND) / "fog-live.html")
+
+
 @app.get("/")
 def index() -> FileResponse:
     return FileResponse(Path(FRONTEND) / "index.html")

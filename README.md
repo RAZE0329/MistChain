@@ -131,6 +131,7 @@ The full tables, method and limits are in [docs/RESULTS.md](docs/RESULTS.md).
 | `setup.sh`, `setup.bat` | One-time setup |
 | `start.sh`, `start.bat` | Start the demo |
 | `bcfl_ids/` | Data pipeline, model, attacks, defences, simulator, ledger, chain bridge, explanations |
+| `bcfl_ids/distributed/` | Devices, fog nodes and the aggregation server as separate processes |
 | `blockchain/` | `TrustLayer` Solidity contract, its tests, compiled artifact |
 | `backend/` | FastAPI service |
 | `frontend/` | Dashboard, with no external dependencies |
@@ -154,10 +155,39 @@ python -m experiments.explain_eval
 python -m experiments.build_demo        # deployed model and demo sample
 python -m experiments.fog_eval          # fog nodes against the central gate
 python -m experiments.fog_crowded       # fog nodes with attackers on one node
+python -m experiments.fog_scale         # server and fog load from 9 to 1,800 devices, as separate processes
 python -m experiments.write_results     # docs/RESULTS.md
 ```
 
 Tests: `python -m pytest` and, in `blockchain/`, `npx hardhat test`.
+
+## Fog nodes as separate processes
+
+In the simulator a fog node is a step inside one program. `bcfl_ids/distributed` runs every role as its own process, talking over HTTP: an aggregation server, fog nodes, and device processes.
+
+```bash
+python -m bcfl_ids.distributed.run local --rounds 3 --attack sign_flip --attacker-ids 4 8      # the 9 real devices, fog nodes A, B, C
+python -m bcfl_ids.distributed.run local --rounds 3 --defence proposed                           # no fog tier, for comparison
+python -m bcfl_ids.distributed.run local --per-device 100 --fogs 10 --forward aggregate \
+    --attack sign_flip --attack-share 0.1 --port 9100                                            # 900 devices behind 10 fog nodes
+python -m bcfl_ids.distributed.watch http://127.0.0.1:9100                                       # follow it live
+```
+
+**Each round:** a device fetches the global model from its fog node, trains on its own traffic and sends its update back. The fog node fetches the model from the server once for all its devices, gates its devices against their own median, and sends the server one batch with a verdict for every device. The server applies reputation and aggregation and writes every decision to the ledger. Updates the server does not receive are stored by the fog node, so the re-check can still fetch every update by its on-chain hash.
+
+**Forwarding:** with `--forward updates` the fog node passes on each update that passed, and the result equals the simulator's exactly (`tests/test_distributed.py`). With `--forward aggregate` it sends one combined update (its own trimmed mean), so the server's inbound traffic grows with the number of fog nodes, not devices.
+
+**Scale on real data:** `--per-device K` splits each real device's traffic into K virtual devices, each holding every K-th record, so all of them train on captured N-BaIoT traffic with the device's full mix of classes. The full dataset is used when `python -m bcfl_ids.data` has converted it; otherwise the demo sample of the same records. Many devices share one worker process, but each keeps its own data, model and network requests.
+
+**Live detection at the edge:** with `--stream R`, each device replays its held-out records (real N-BaIoT traffic, never used in training) to its fog node at R records per second while it trains, and for `--linger` seconds after. The fog node, as the devices' gateway, classifies every record on arrival with the latest global model and counts flows, alerts, attack families and how many verdicts were right. N-BaIoT keeps each kind of traffic in its own file with no common clock, so records are replayed in a fixed shuffled order.
+
+**Live metrics:** the server's `/metrics` route returns the run's state, cumulative traffic, CPU and memory for the server and every fog node, and a per-round timeline.
+
+**Load at scale:** `python -m experiments.fog_scale` runs the federation at growing sizes (9 to 1,800 devices by default) in three set-ups, central gate, fog nodes forwarding updates, and fog nodes aggregating, and writes the measured server and fog load per round, with straight-line fits, to `artifacts/results/fog_scale.json`. Fog nodes share processes (one per CPU by default) to save memory, but each keeps its own address and state.
+
+**On separate computers:** start `run server`, then `run fog` for each node, then `run device` for each device, with `--host` and `--port`. `python -m bcfl_ids.distributed.run --help` lists the options.
+
+**Limits:** crafted attacks (Little Is Enough, Min-Max, Fang, adaptive) need every honest update of the round, so they run only in the simulator. Updates travel unsigned and unencrypted over plain HTTP, and fog nodes are trusted. In aggregate mode the server trusts each fog node's combined update.
 
 ## Networked run with Flower
 
