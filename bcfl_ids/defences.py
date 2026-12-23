@@ -40,6 +40,14 @@ def quality_score(cos: float, ratio: float, cos_min: float, ratio_max: float) ->
     return int(round((SCORE_PASS - 1) * (1.0 - miss))), False, "; ".join(reasons)
 
 
+def _verdicts(cosines: torch.Tensor, ratios: torch.Tensor, cos_min: float, ratio_max: float) -> list[GateVerdict]:
+    verdicts = []
+    for cos, ratio in zip(cosines.tolist(), ratios.tolist()):
+        score, passed, reason = quality_score(cos, ratio, cos_min, ratio_max)
+        verdicts.append(GateVerdict(round(cos, 6), round(ratio, 6), passed, score, reason))
+    return verdicts
+
+
 def score_updates(updates: torch.Tensor, cos_min: float, ratio_max: float) -> list[GateVerdict]:
     """Check each update's direction against the median update, and its size against the median size."""
     median = updates.median(dim=0).values
@@ -48,20 +56,45 @@ def score_updates(updates: torch.Tensor, cos_min: float, ratio_max: float) -> li
     # Relative to the typical update size. Using the norm of the median vector instead lets
     # colluding attackers shrink that vector, which makes honest updates look too large.
     ratios = norms / norms.median().clamp_min(1e-12)
-    verdicts = []
-    for cos, ratio in zip(cosines.tolist(), ratios.tolist()):
-        score, passed, reason = quality_score(cos, ratio, cos_min, ratio_max)
-        verdicts.append(GateVerdict(round(cos, 6), round(ratio, 6), passed, score, reason))
-    return verdicts
+    return _verdicts(cosines, ratios, cos_min, ratio_max)
 
 
-def gate_round(updates: torch.Tensor, devices: list[int], defence: Defence, cos_min: float, ratio_max: float) -> list[GateVerdict]:
+def group_reference(updates: torch.Tensor) -> tuple[torch.Tensor, float]:
+    """What one fog node shares for the cross-node check: its devices' median update and median size."""
+    return updates.median(dim=0).values, float(updates.norm(dim=1).median())
+
+
+def cross_reference(medians: list[torch.Tensor], sizes: list[float]) -> tuple[torch.Tensor, float]:
+    """The median of the fog nodes' medians, and of their median sizes.
+
+    A node whose devices are mostly attackers has a poisoned median, but it is one node out of several,
+    so it cannot move the median of the nodes' medians while most nodes have an honest majority.
+    """
+    return torch.stack(medians).median(dim=0).values, float(torch.tensor(sizes, dtype=torch.float64).median())
+
+
+def score_against(updates: torch.Tensor, reference: torch.Tensor, reference_size: float, cos_min: float, ratio_max: float) -> list[GateVerdict]:
+    """The same two checks as score_updates, against a reference agreed across fog nodes."""
+    norms = updates.norm(dim=1).clamp_min(1e-12)
+    cosines = (updates @ reference) / (norms * reference.norm().clamp_min(1e-12))
+    ratios = norms / max(reference_size, 1e-12)
+    return _verdicts(cosines, ratios, cos_min, ratio_max)
+
+
+def gate_round(updates: torch.Tensor, devices: list[int], defence: Defence, cos_min: float, ratio_max: float, fog_of: dict[int, str] | None = None) -> list[GateVerdict]:
     """One round's verdicts, in device order. The simulator and the auditor both decide with this."""
     if defence.fog:
+        fog_of = fog_of or FOG_OF
+        groups = {fog: [i for i, d in enumerate(devices) if fog_of[d] == fog] for fog in sorted({fog_of[d] for d in devices})}
         verdicts: dict[int, GateVerdict] = {}
-        for fog in sorted({FOG_OF[d] for d in devices}):
-            members = [i for i, d in enumerate(devices) if FOG_OF[d] == fog]
-            verdicts.update(zip(members, score_updates(updates[members], cos_min, ratio_max)))
+        if defence.cross_check:
+            refs = [group_reference(updates[members]) for members in groups.values()]
+            reference, size = cross_reference([r[0] for r in refs], [r[1] for r in refs])
+            for members in groups.values():
+                verdicts.update(zip(members, score_against(updates[members], reference, size, cos_min, ratio_max)))
+        else:
+            for members in groups.values():
+                verdicts.update(zip(members, score_updates(updates[members], cos_min, ratio_max)))
         ordered = [verdicts[i] for i in range(len(devices))]
     else:
         ordered = score_updates(updates, cos_min, ratio_max)
