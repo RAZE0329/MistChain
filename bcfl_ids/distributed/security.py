@@ -19,6 +19,7 @@ cancel exactly.
 from __future__ import annotations
 
 import datetime
+import hashlib
 import ipaddress
 import json
 from pathlib import Path
@@ -45,6 +46,13 @@ class SigningKey:
     def __init__(self, key: Ed25519PrivateKey | None = None) -> None:
         self.key = key or Ed25519PrivateKey.generate()
 
+    @classmethod
+    def from_private_hex(cls, private_hex: str) -> "SigningKey":
+        return cls(Ed25519PrivateKey.from_private_bytes(bytes.fromhex(private_hex)))
+
+    def private_hex(self) -> str:
+        return self.key.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw, serialization.NoEncryption()).hex()
+
     def public_hex(self) -> str:
         return self.key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
 
@@ -52,13 +60,40 @@ class SigningKey:
         return self.key.sign(signed_message(device, round_no, n, update_hash)).hex()
 
 
+def load_or_make_key(path: str | Path) -> SigningKey:
+    """A key kept in a file, so a device or fog node that restarts is still itself. Made if missing."""
+    path = Path(path)
+    if path.exists():
+        return SigningKey.from_private_hex(path.read_text().strip())
+    key = SigningKey()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(key.private_hex())
+    try:
+        path.chmod(0o600)
+    except OSError:
+        pass
+    return key
+
+
 def verify(public_hex: str, signature_hex: str | None, device: int, round_no: int, n: int, update_hash: str) -> bool:
-    if not signature_hex:
+    return verify_raw(public_hex, signature_hex, signed_message(device, round_no, n, update_hash))
+
+
+def verify_raw(public_hex: str, signature_hex: str | None, message: bytes) -> bool:
+    if not signature_hex or not public_hex:
         return False
     try:
-        Ed25519PublicKey.from_public_bytes(bytes.fromhex(public_hex)).verify(bytes.fromhex(signature_hex), signed_message(device, round_no, n, update_hash))
+        Ed25519PublicKey.from_public_bytes(bytes.fromhex(public_hex)).verify(bytes.fromhex(signature_hex), message)
         return True
     except (InvalidSignature, ValueError):
+        return False
+
+
+def valid_public_key(public_hex) -> bool:
+    try:
+        Ed25519PublicKey.from_public_bytes(bytes.fromhex(public_hex))
+        return True
+    except (ValueError, TypeError):
         return False
 
 
@@ -154,6 +189,19 @@ class MaskingKey:
 
     def pair_secret(self, other_public_hex: str) -> bytes:
         return self.key.exchange(X25519PublicKey.from_public_bytes(bytes.fromhex(other_public_hex)))
+
+
+def valid_mask_key(public_hex) -> bool:
+    try:
+        X25519PublicKey.from_public_bytes(bytes.fromhex(public_hex))
+        return True
+    except (ValueError, TypeError):
+        return False
+
+
+def mask_fingerprint(public_hex: str) -> str:
+    """A short name for a masking key, so a share can say which key it was masked with."""
+    return hashlib.sha256(public_hex.encode()).hexdigest()[:16]
 
 
 def _stream(secret: bytes, round_no: int, length: int) -> np.ndarray:
