@@ -48,8 +48,28 @@ def _verdicts(cosines: torch.Tensor, ratios: torch.Tensor, cos_min: float, ratio
     return verdicts
 
 
+BROKEN = "the update has NaN or infinite values"
+
+
+def _finite_only(updates: torch.Tensor, score) -> list[GateVerdict] | None:
+    """If any update has NaN or infinite values, fail it on its own and score the rest without it.
+
+    One such update would otherwise turn the median, and so every other device's check, into NaN.
+    Returns None when every update is finite, so the usual path runs unchanged.
+    """
+    finite = torch.isfinite(updates).all(dim=1)
+    if bool(finite.all()):
+        return None
+    good = finite.nonzero().flatten().tolist()
+    scored = iter(score(updates[good]) if good else [])
+    return [next(scored) if ok else GateVerdict(0.0, 0.0, False, 0, BROKEN) for ok in finite.tolist()]
+
+
 def score_updates(updates: torch.Tensor, cos_min: float, ratio_max: float) -> list[GateVerdict]:
     """Check each update's direction against the median update, and its size against the median size."""
+    broken = _finite_only(updates, lambda u: score_updates(u, cos_min, ratio_max))
+    if broken is not None:
+        return broken
     median = updates.median(dim=0).values
     norms = updates.norm(dim=1).clamp_min(1e-12)
     cosines = (updates @ median) / (norms * median.norm().clamp_min(1e-12))
@@ -61,6 +81,9 @@ def score_updates(updates: torch.Tensor, cos_min: float, ratio_max: float) -> li
 
 def group_reference(updates: torch.Tensor) -> tuple[torch.Tensor, float]:
     """What one fog node shares for the cross-node check: its devices' median update and median size."""
+    finite = torch.isfinite(updates).all(dim=1)
+    if not bool(finite.all()):
+        updates = updates[finite] if bool(finite.any()) else torch.zeros_like(updates[:1])
     return updates.median(dim=0).values, float(updates.norm(dim=1).median())
 
 
@@ -75,6 +98,9 @@ def cross_reference(medians: list[torch.Tensor], sizes: list[float]) -> tuple[to
 
 def score_against(updates: torch.Tensor, reference: torch.Tensor, reference_size: float, cos_min: float, ratio_max: float) -> list[GateVerdict]:
     """The same two checks as score_updates, against a reference agreed across fog nodes."""
+    broken = _finite_only(updates, lambda u: score_against(u, reference, reference_size, cos_min, ratio_max))
+    if broken is not None:
+        return broken
     norms = updates.norm(dim=1).clamp_min(1e-12)
     cosines = (updates @ reference) / (norms * reference.norm().clamp_min(1e-12))
     ratios = norms / max(reference_size, 1e-12)
