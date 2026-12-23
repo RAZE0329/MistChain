@@ -10,19 +10,27 @@ Fog nodes can forward in two ways:
 - "aggregate": one combined update per fog node, so the server's inbound traffic grows with the
   number of fog nodes, not the number of devices. This is hierarchical aggregation.
 
+With the cross-node check ("fog_cross"), each fog node sends the server its devices' median update
+before gating, and gets back the median across all fog nodes to gate against. The server then does
+not take fog nodes at their word. Each round it re-scores every update a node forwarded, and fetches a
+sample of the updates it held back from the update store to re-score those too. A node whose verdicts
+do not match, or whose combined update disagrees with the other nodes', loses reputation, as devices
+do; one on probation has its combined update left out.
+
 The server keeps a per-round timeline of its own load and every fog node's, served at /metrics.
 """
 from __future__ import annotations
 
 import dataclasses
+import random
 import threading
 import time
 
 import numpy as np
 import torch
 
-from ..config import DEFENCES, REP_PROBATION, SCORE_PASS, SimConfig
-from ..defences import GateVerdict, apply_round, is_included, score_updates
+from ..config import DEFENCES, REP_CAP, REP_FLOOR, REP_GAIN, REP_LOSS, REP_PROBATION, REP_START, SCORE_PASS, SimConfig
+from ..defences import GateVerdict, apply_round, cross_reference, is_included, score_against, score_updates
 from ..ledger import InMemoryLedger, canonical_hash
 from ..model import initial_weights
 from ..scaler import ClientStats, aggregate_pooled, aggregate_robust
@@ -32,16 +40,20 @@ from .wire import Endpoint, WireError, post, process_stats
 
 POLL_SECONDS = 20.0  # how long a request for the next round may wait before it is asked again
 FORWARD_MODES = ("updates", "aggregate")
+SPOT_CHECKS = 3  # held-back updates per fog node per round that the server fetches and re-scores
+RECHECK_TOLERANCE = 1e-3  # a fog node's cosine and size ratio may differ from the server's by rounding only
 
 
 class AggregationServer:
-    def __init__(self, cfg: SimConfig, topology: Topology, ledger=None, store=None, host: str = "127.0.0.1", port: int = 0, forward: str = "updates", data: str = "") -> None:
+    def __init__(self, cfg: SimConfig, topology: Topology, ledger=None, store=None, host: str = "127.0.0.1", port: int = 0, forward: str = "updates", data: str = "", spot_checks: int = SPOT_CHECKS) -> None:
         if forward not in FORWARD_MODES:
             raise ValueError(f"forward must be one of {FORWARD_MODES}")
         if forward == "aggregate" and any(f is None for f in topology.fog_of.values()):
             raise ValueError("aggregate forwarding needs every device behind a fog node")
         self.cfg = cfg
         self.defence = DEFENCES[cfg.defence]
+        if self.defence.cross_check and any(f is None for f in topology.fog_of.values()):
+            raise ValueError("the cross-node check needs every device behind a fog node")
         self.topology = topology
         self.devices = sorted(topology.devices)
         self.routes_via = topology.fog_of
@@ -63,12 +75,17 @@ class AggregationServer:
         self.fog_traffic: dict[str, dict] = {}
         self.fog_urls: dict[str, str] = {}
         self.timeline: list[dict] = []
+        self.spot_checks = spot_checks
+        self.references: dict[str, tuple[torch.Tensor, float]] = {}  # this round: fog -> (median, median size)
+        self.reference: tuple[torch.Tensor, float] | None = None  # this round's median across fog nodes
+        self.fog_reputation = {f: REP_START for f in topology.fogs}
+        self.fog_checks: dict[str, dict] = {}  # last round's checks on each fog node
         self.started_at = time.time()
         self._round_started = 0.0
         self._last_server = {"bytes_in": 0, "bytes_out": 0, "requests": 0}
         self._last_fog: dict[str, dict] = {}
         self._cv = threading.Condition()
-        routes = {"/register": self._register, "/scale": self._scale, "/round": self._next_round, "/update": self._update, "/fog_batch": self._fog_batch, "/metrics": self._metrics}
+        routes = {"/register": self._register, "/scale": self._scale, "/round": self._next_round, "/update": self._update, "/fog_batch": self._fog_batch, "/fog_reference": self._fog_reference, "/metrics": self._metrics}
         self.endpoint = Endpoint(routes, host, port)
 
     # Routes -----------------------------------------------------------------------------------
@@ -166,6 +183,94 @@ class AggregationServer:
         self._accept(int(header["round"]), arrived)
         return {"ok": True}, None
 
+    def _fog_reference(self, header: dict, payload: np.ndarray) -> tuple[dict, np.ndarray | None]:
+        """A fog node's median for this round. Once every node has sent one, each gets the median of them."""
+        fog, round_no = header["fog"], int(header["round"])
+        if not self.defence.cross_check:
+            raise WireError(f"defence {self.cfg.defence} has no cross-node check")
+        if fog not in self.fog_reputation:
+            raise WireError(f"{fog} is not a fog node of this federation")
+        with self._cv:
+            if self.done:
+                return {"done": True}, None
+            if round_no != self.round:
+                raise WireError(f"reference for round {round_no}, but round {self.round} is open")
+            if fog not in self.references:  # a node asking again, after a wait, sends the same median
+                self.references[fog] = (torch.from_numpy(payload.astype(np.float32)), float(header["size"]))
+                if len(self.references) == len(self.fog_reputation):
+                    names = sorted(self.references)
+                    self.reference = cross_reference([self.references[f][0] for f in names], [self.references[f][1] for f in names])
+                    self._cv.notify_all()
+            self._cv.wait_for(lambda: self.reference is not None or self.done, timeout=POLL_SECONDS)
+            if self.done:
+                return {"done": True}, None
+            if self.reference is None:
+                return {"wait": True}, None
+            return {"ready": True, "size": self.reference[1]}, self.reference[0].numpy()
+
+    def _fetch_update(self, update_hash: str) -> torch.Tensor | None:
+        from ..storage import StoreError, cid_from_hash
+
+        try:
+            return torch.from_numpy(np.frombuffer(self.store.get(cid_from_hash(update_hash)), dtype=np.float32).copy())
+        except (StoreError, OSError, ValueError):
+            return None
+
+    def _check_fogs(self, round_no: int) -> set[str]:
+        """Re-score what each fog node decided, and update its reputation. Returns the nodes to leave out.
+
+        Every forwarded update is re-scored. Held-back updates are fetched from the update store, a
+        few per node per round, chosen at random, so a node cannot know which ones will be checked.
+        A verdict the server finds wrong is replaced by the server's own, in the record and the ledger.
+        """
+        reference, size = self.reference
+        rng = random.Random(self.cfg.seed * 1_000_003 + round_no)
+        aggregate_verdicts: dict[str, GateVerdict] = {}
+        if self.forward == "aggregate":
+            parts = {f: v for f, (v, weight) in self.fog_sums.items() if v is not None and weight > 0}
+            if len(parts) >= 3:  # with fewer nodes there is no majority to compare against
+                names = sorted(parts)
+                middle = torch.stack([parts[f] for f in names]).median(dim=0).values
+                middle_size = float(torch.stack([parts[f] for f in names]).norm(dim=1).median())
+                aggregate_verdicts = dict(zip(names, score_against(torch.stack([parts[f] for f in names]), middle, middle_size, self.cfg.cos_min, self.cfg.ratio_max)))
+        left_out: set[str] = set()
+        report = {}
+        for fog, members in sorted(self.topology.fogs.items()):
+            held = [d for d in members if self.inbox[d]["update"] is None]
+            sample = rng.sample(held, min(self.spot_checks, len(held))) if self.store is not None else []
+            checked, wrong, missing = 0, [], []
+            for d in [d for d in members if self.inbox[d]["update"] is not None] + sample:
+                item = self.inbox[d]
+                update = item["update"] if item["update"] is not None else self._fetch_update(item["update_hash"])
+                if update is None:
+                    missing.append(d)  # a node must store every update it does not forward
+                    continue
+                checked += 1
+                own = score_against(update.unsqueeze(0), reference, size, self.cfg.cos_min, self.cfg.ratio_max)[0]
+                claim: GateVerdict = item["verdict"]
+                if own.passed != claim.passed or abs(own.cosine - claim.cosine) > RECHECK_TOLERANCE or abs(own.norm_ratio - claim.norm_ratio) > RECHECK_TOLERANCE * max(1.0, own.norm_ratio):
+                    wrong.append(d)
+                    said = "pass" if claim.passed else "fail"
+                    item["verdict"] = GateVerdict(own.cosine, own.norm_ratio, own.passed, own.score, f"fog node {fog} reported {said} (cosine {claim.cosine:.3f}); the server's re-check: {own.reason}")
+                    item["update"] = update if own.passed else item["update"]  # a passing update held back unfairly is used after all
+            fog_median = self.references[fog][0]
+            agreement = float(fog_median @ reference / (fog_median.norm().clamp_min(1e-12) * reference.norm().clamp_min(1e-12)))
+            combined = aggregate_verdicts.get(fog)
+            passed = not wrong and not missing and (combined is None or combined.passed)
+            before = self.fog_reputation[fog]
+            self.fog_reputation[fog] = max(REP_FLOOR, min(REP_CAP, before + (REP_GAIN if passed else -REP_LOSS)))
+            if self.forward == "aggregate" and (not passed or before < REP_PROBATION):
+                left_out.add(fog)
+            report[fog] = {
+                "checked": checked, "wrong": wrong, "missing": missing, "passed": passed,
+                # Below cos_min: most of this node's devices disagree with the other nodes (crowded by attackers?).
+                "median_cosine": round(agreement, 6), "crowded": agreement < self.cfg.cos_min,
+                "aggregate_cosine": None if combined is None else combined.cosine, "aggregate_passed": None if combined is None else combined.passed,
+                "rep_before": before, "reputation": self.fog_reputation[fog], "left_out": fog in left_out,
+            }
+        self.fog_checks = report
+        return left_out
+
     def _live_fogs(self) -> dict[str, dict]:
         """Ask every fog node for its counters now, instead of as of its last batch."""
         found: dict[str, dict] = {}
@@ -198,7 +303,8 @@ class AggregationServer:
                     "arrived": len(self.inbox), "uptime_s": round(time.time() - self.started_at, 3),
                 },
                 "server": {**self.endpoint.traffic(), **process_stats()},
-                "fogs": [{"name": name, **live.get(name, self.fog_traffic.get(name, {})), "devices": len(members), "live": name in live} for name, members in sorted(fogs.items())],
+                "fogs": [{"name": name, **live.get(name, self.fog_traffic.get(name, {})), "devices": len(members), "live": name in live,
+                          "reputation": self.fog_reputation.get(name), "check": self.fog_checks.get(name)} for name, members in sorted(fogs.items())],
                 "timeline": self.timeline[since:],
             }, None
 
@@ -233,6 +339,7 @@ class AggregationServer:
                     v = GateVerdict(v.cosine, v.norm_ratio, True, max(v.score, SCORE_PASS), "gate disabled")
                 self.inbox[d]["verdict"] = v
                 self.inbox[d]["update_hash"] = weights_hash(self.inbox[d]["update"])
+        left_out = self._check_fogs(round_no) if self.defence.cross_check else set()
 
         kept, sizes = [], []
         rejected = 0
@@ -242,7 +349,11 @@ class AggregationServer:
             rep_before = self.ledger.reputation(d)
             on_probation = self.defence.reputation and rep_before < REP_PROBATION
             included = is_included(v, self.defence, rep_before)
-            if self.forward == "aggregate" and item["fog_included"] != included:
+            reason = v.reason if not on_probation or not v.passed else "passed the gate, but on probation"
+            if item["fog"] in left_out:
+                included = False
+                reason = f"{reason}; fog node {item['fog']}'s combined update was left out (node failed the server's checks or is on probation)"
+            elif self.forward == "aggregate" and item["fog_included"] != included:
                 raise WireError(f"fog node {item['fog']} and the server disagree on including device {d}")
             if self.forward == "updates" and included and item["update"] is None:
                 raise WireError(f"device {d} passed, but its update was not forwarded")
@@ -257,7 +368,7 @@ class AggregationServer:
                 "gate_passed": v.passed,
                 "on_probation": on_probation,
                 "included": included,
-                "reason": v.reason if not on_probation or not v.passed else "passed the gate, but on probation",
+                "reason": reason,
                 "update_hash": item["update_hash"],
             }
             record_hash = canonical_hash(record)
@@ -271,7 +382,7 @@ class AggregationServer:
 
         accepted = sum(r["included"] for r in self.records[-len(self.devices):])
         if self.forward == "aggregate":
-            parts = [(vec, weight) for vec, weight in self.fog_sums.values() if vec is not None and weight > 0]
+            parts = [(vec, weight) for fog, (vec, weight) in sorted(self.fog_sums.items()) if vec is not None and weight > 0 and fog not in left_out]
             if parts:
                 mean = dataclasses.replace(self.defence, agg="mean")  # fog nodes already applied the robust rule
                 self.w = apply_round(self.w, torch.stack([p[0] for p in parts]), list(range(len(parts))), torch.tensor([p[1] for p in parts]), mean, 0, 0)
@@ -285,6 +396,8 @@ class AggregationServer:
         self._log_round(round_no, accepted, rejected)
         self.inbox = {}
         self.fog_sums = {}
+        self.references = {}
+        self.reference = None
         self.probation = [d for d in self.devices if self.defence.reputation and self.ledger.reputation(d) < REP_PROBATION]
         if round_no >= self.cfg.rounds:
             self.done = True
@@ -318,6 +431,7 @@ class AggregationServer:
             "round": round_no, "at": round(time.time() - self.started_at, 3), "seconds": round(now - self._round_started, 4),
             "accepted": accepted, "rejected": rejected, "devices": len(self.devices),
             "server": {**server, **process_stats()}, "fog": fogs,
+            **({"fog_checks": self.fog_checks} if self.defence.cross_check else {}),
         })
         self._round_started = now
 
@@ -347,4 +461,5 @@ class AggregationServer:
                 "error": self.error,
                 "ledger_backend": self.ledger.backend,
                 "training_rows": int(sum(c.n for c in self.stats.values())),
+                "fog_reputation": dict(self.fog_reputation) if self.defence.cross_check else None,
             }

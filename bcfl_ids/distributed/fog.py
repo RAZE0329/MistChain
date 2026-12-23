@@ -3,7 +3,10 @@
 It does three jobs for the server:
 - Hands out each round's global model and the feature scale to its devices, fetching each from the
   server once, so the server sends one copy per fog node instead of one per device.
-- Gates its devices' updates against its own group's median, close to where they came from.
+- Gates its devices' updates close to where they came from: against its own group's median, or, with
+  the cross-node check ("fog_cross"), against the median of every fog node's median, which it gets
+  from the server after sending its own. Attackers who crowd onto one node control that node's
+  median, but not the median across nodes.
 - Forwards the result as one batch: a verdict for every device plus either the updates that passed
   ("updates") or one combined update ("aggregate"). Updates the server will not receive are put in
   the shared update store from here, so an auditor can still fetch every update by its hash.
@@ -14,22 +17,32 @@ live counts of flows, alerts and attack families.
 """
 from __future__ import annotations
 
+import sys
 import threading
 import time
+import traceback
 
 import numpy as np
 import torch
 
-from ..config import BENIGN, CLASSES, DEFENCES
-from ..defences import aggregate, is_included, score_updates
+from ..config import BENIGN, CLASSES, DEFENCES, SCORE_PASS
+from ..defences import GateVerdict, aggregate, group_reference, is_included, score_against, score_updates
 from ..model import Detector, load_flat
 from ..simulator import update_bytes, weights_hash
 from .wire import Endpoint, WireError, post, process_stats
 
+# A dishonest fog node, to test the server's checks on fog nodes. Nothing here is used unless asked for.
+#   pass_all: reports every update as passing, so attackers' updates go on as if they were clean.
+#   flip:     reverses and amplifies what it sends on (its median, the updates or the aggregate).
+FOG_ATTACKS = ("pass_all", "flip")
+
 
 class FogNode:
-    def __init__(self, name: str, devices: list[int], server_url: str, cos_min: float, ratio_max: float, store=None, host: str = "127.0.0.1", port: int = 0, forward: str = "updates") -> None:
+    def __init__(self, name: str, devices: list[int], server_url: str, cos_min: float, ratio_max: float, store=None, host: str = "127.0.0.1", port: int = 0, forward: str = "updates", misbehave: str | None = None) -> None:
+        if misbehave is not None and misbehave not in FOG_ATTACKS:
+            raise ValueError(f"misbehave must be one of {FOG_ATTACKS}")
         self.name = name
+        self.misbehave = misbehave
         self.devices = sorted(devices)
         self.server_url = server_url
         self.cos_min = cos_min
@@ -42,7 +55,9 @@ class FogNode:
         self.held_back = 0  # updates not sent on to the server: rejected ones, or all of them when aggregating
         self.rejected = 0  # updates that failed this node's gate
         self.gate_seconds = 0.0
+        self.reference_seconds = 0.0  # waiting for the other fog nodes' medians (cross-node check)
         self.rounds_done = 0
+        self.error: str | None = None
         self.detect = {"flows": 0, "alerts": 0, "labelled": 0, "correct": 0, "by_class": [0] * len(CLASSES), "infer_seconds": 0.0, "model_round": 0}
         self._model = Detector()
         self._model_round = 0
@@ -109,14 +124,15 @@ class FogNode:
     # Gating --------------------------------------------------------------------------------------
 
     def _status(self, header: dict, payload) -> tuple[dict, None]:
-        return {"fog": self.name, "devices": len(self.devices), "forward": self.forward, "traffic": self.traffic()}, None
+        return {"fog": self.name, "devices": len(self.devices), "forward": self.forward, "error": self.error, "traffic": self.traffic()}, None
 
     def traffic(self) -> dict:
         with self._detect_lock:
             detect = {**self.detect, "by_class": list(self.detect["by_class"]), "infer_seconds": round(self.detect["infer_seconds"], 6)}
         return {
             **self.endpoint.traffic(), "forwarded_bytes": self.forwarded_bytes, "fetched_bytes": self.fetched_bytes,
-            "held_back": self.held_back, "rejected": self.rejected, "gate_seconds": round(self.gate_seconds, 6), "rounds": self.rounds_done,
+            "held_back": self.held_back, "rejected": self.rejected, "gate_seconds": round(self.gate_seconds, 6),
+            "reference_seconds": round(self.reference_seconds, 6), "rounds": self.rounds_done,
             "detect": detect, **process_stats(),
         }
 
@@ -169,22 +185,56 @@ class FogNode:
             if ready:
                 del self.pending[round_no]
         if ready:
-            self._gate_and_forward(round_no, box)
+            # In the background, so the device is not held up while this node waits for the others.
+            threading.Thread(target=self._close_round, args=(round_no, box), daemon=True).start()
         return {"ok": True, "fog": self.name}, None
+
+    def _close_round(self, round_no: int, box: dict[int, dict]) -> None:
+        try:
+            self._gate_and_forward(round_no, box)
+        except Exception as exc:  # the server notices the missing batch; this says why
+            self.error = f"round {round_no}: {type(exc).__name__}: {exc}"
+            traceback.print_exc(file=sys.stderr)
+
+    def _agree_reference(self, round_no: int, median: torch.Tensor, size: float) -> tuple[torch.Tensor, float]:
+        """Send this node's median to the server and get back the median across all fog nodes."""
+        started = time.perf_counter()
+        sent = median.numpy()
+        while True:
+            reply, payload = post(self.server_url, "/fog_reference", {"fog": self.name, "round": round_no, "size": size}, sent)
+            self.forwarded_bytes += sent.nbytes
+            if reply.get("ready"):
+                self.fetched_bytes += payload.nbytes
+                self.reference_seconds += time.perf_counter() - started
+                return torch.from_numpy(payload.astype(np.float32)), float(reply["size"])
+            if reply.get("done"):
+                raise WireError("the run ended before the fog nodes agreed a reference")
 
     def _gate_and_forward(self, round_no: int, box: dict[int, dict]) -> None:
         started = time.perf_counter()
         stack = torch.stack([box[d]["update"] for d in self.devices])
-        verdicts = score_updates(stack, self.cos_min, self.ratio_max)
         announcement = self._round[0] if self._round and self._round[0].get("round") == round_no else {}
         if self.forward == "aggregate" and not announcement:
             raise WireError(f"fog node {self.name} has no announcement for round {round_no}")
         probation = set(announcement.get("probation", []))
         defence = DEFENCES[announcement["defence"]] if announcement else None
+        flip = self.misbehave == "flip"
+        if defence is not None and defence.cross_check:
+            median, size = group_reference(stack)
+            waited = self.reference_seconds
+            reference, reference_size = self._agree_reference(round_no, -3.0 * median if flip else median, size)
+            started += self.reference_seconds - waited  # time spent waiting is not gating time
+            verdicts = score_against(stack, reference, reference_size, self.cos_min, self.ratio_max)
+        else:
+            verdicts = score_updates(stack, self.cos_min, self.ratio_max)
+        if self.misbehave == "pass_all":
+            verdicts = [v if v.passed else GateVerdict(v.cosine, v.norm_ratio, True, SCORE_PASS, "within limits") for v in verdicts]
 
         items, passing, included_rows = [], [], []
         for i, (d, v) in enumerate(zip(self.devices, verdicts)):
             update = box[d]["update"]
+            if flip and self.forward == "updates":
+                update = -3.0 * update
             self.rejected += not v.passed
             item = {"device": d, "n": box[d]["n"], "verdict": v.to_dict(), "update_hash": weights_hash(update), "forwarded": False}
             if self.forward == "updates":
@@ -211,7 +261,8 @@ class FogNode:
                 sizes = torch.tensor([float(box[self.devices[i]]["n"]) for i in included_rows])
                 n = len(included_rows)
                 trim = max(int(announcement["trim"]), n * int(announcement["trim"]) // 9)
-                payload = aggregate(stack[included_rows], sizes, defence.agg, trim, int(announcement["krum_f"])).numpy()
+                combined = aggregate(stack[included_rows], sizes, defence.agg, trim, int(announcement["krum_f"]))
+                payload = (-3.0 * combined if flip else combined).numpy()
                 weight = float(sizes.sum())
             header["weight"] = weight
         self.gate_seconds += time.perf_counter() - started
