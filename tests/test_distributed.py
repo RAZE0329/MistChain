@@ -17,7 +17,7 @@ from bcfl_ids.distributed.server import AggregationServer
 from bcfl_ids.distributed.topology import classic, load_device, scaled
 from bcfl_ids.distributed.wire import Endpoint, WireError, decode, encode, post
 from bcfl_ids.ledger import InMemoryLedger
-from bcfl_ids.simulator import run_simulation
+from bcfl_ids.simulator import run_simulation, weights_hash
 from bcfl_ids.storage import UpdateStore, cid_from_hash
 from bcfl_ids.reverify import recheck_run
 
@@ -269,9 +269,9 @@ def test_an_update_changed_by_a_fog_node_is_blamed_on_the_node(data_file, tmp_pa
 
 
 def test_an_update_sent_in_another_devices_name_is_turned_away():
-    """In one process: a server, fog nodes and nine devices. Someone posts device 4's update to fog
-    node B, signed with a key that is not device 4's. B rejects it, the server confirms the signature
-    is bad, so device 4's record shows it and B is not blamed."""
+    """In one process: a server, fog nodes and nine devices. Someone posts an update to fog node B in
+    device 4's name, signed with their own key, before device 4 does. B refuses it at the door without
+    keeping it, so the real device 4 still gets its update in, and nobody is blamed."""
     clients = make_clients()
     config = cfg(defence="fog_cross", rounds=1)
     topology = classic("fog_cross")
@@ -284,17 +284,17 @@ def test_an_update_sent_in_another_devices_name_is_turned_away():
         for d in devices:
             d.fetch_scale()
         announced = [d.next_round(0) for d in devices]  # each fog node learns of the round from its devices
+        round_no, w = announced[0]
+        fake = torch.zeros_like(w)
+        with pytest.raises(WireError, match="not signed with device 4's key"):
+            post(fogs["B"].endpoint.url, "/update", {"device": 4, "round": round_no, "n": 10, "signature": SigningKey().sign(4, round_no, 10, weights_hash(fake))}, fake.numpy())
         for d, (round_no, w) in zip(devices, announced):
-            update = d.train(round_no, w)
-            if d.id == 4:
-                d.key = SigningKey()  # an impostor's key
-            d.send(round_no, update)
+            d.send(round_no, d.train(round_no, w))
         assert server.wait(60)
     finally:
         for f in fogs.values():
             f.close()
-        server.endpoint.close()
-    four = next(r for r in server.records if r["client"] == 4)
-    assert not four["gate_passed"] and not four["included"] and "signature does not verify" in four["reason"]
-    assert server.fog_checks["B"]["passed"] and not server.fog_checks["B"]["false_alarms"]
-    assert all(r["gate_passed"] for r in server.records if r["client"] != 4)
+        server.close()
+    assert fogs["B"].bad_signatures == 1 and fogs["B"].refused == 1
+    assert all(r["gate_passed"] and r["included"] for r in server.records)
+    assert server.fog_checks["B"]["passed"]
