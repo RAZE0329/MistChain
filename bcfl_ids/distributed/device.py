@@ -3,7 +3,8 @@
 Raw records never leave a device. A device sends its feature statistics to the server once, so the
 federation can agree a shared scale, then each round fetches the global model from its fog node (or
 the server, if it has none), trains one local epoch and sends its update back the same way. Simulated
-attackers change their labels, statistics or update here, on the device, as a real one would.
+attackers change their labels, statistics or update here, on the device, as a real one would. For a
+crafted attack they also talk to each other over their own channel (see collude.py).
 
 A worker process can host many devices. Each still has its own data, its own model copy and its
 own network requests; sharing a process only saves starting a Python interpreter per device.
@@ -23,20 +24,21 @@ from ..scaler import Scale, client_stats, poison_stats
 from ..simulator import ClientData, local_train
 from .wire import WireError, post
 
-# Crafted attacks need every honest update of the round, which no single device sees.
+# Attacks one device can carry out alone. Crafted attacks also need the attackers' channel.
 DEVICE_ATTACKS = {"none", "label_flip", "random_weights", "sign_flip", "scaling", "targeted_evasion", "scaler_poison"}
 
 
 class Device:
-    def __init__(self, client: ClientData, server_url: str, report_url: str, cfg: SimConfig) -> None:
+    def __init__(self, client: ClientData, server_url: str, report_url: str, cfg: SimConfig, colluders_url: str | None = None) -> None:
         self.id = client.device
         self.client = client
         self.server_url = server_url
         self.report_url = report_url  # its fog node, or the server
         self.cfg = cfg
         self.malicious = self.id in cfg.attacker_ids and cfg.attack != "none"
-        if self.malicious and cfg.attack not in DEVICE_ATTACKS:
-            raise ValueError(f"{cfg.attack} cannot run on a single device")
+        self.colluders_url = colluders_url
+        if self.malicious and cfg.attack not in DEVICE_ATTACKS and not (cfg.attack in atk.CRAFTED_ATTACKS and colluders_url):
+            raise ValueError(f"{cfg.attack} cannot run on a single device without the attackers' channel")
         self.x: torch.Tensor | None = None
         self.y: torch.Tensor | None = None
         self.model = Detector()
@@ -71,14 +73,33 @@ class Device:
             if not header.get("wait"):
                 return int(header["round"]), torch.from_numpy(payload.astype(np.float32))
 
-    def train_and_send(self, round_no: int, w: torch.Tensor) -> None:
+    def train(self, round_no: int, w: torch.Tensor) -> torch.Tensor | None:
+        """One local epoch. A crafted attacker shares its honest update with the others and returns None."""
         # The same seeds as the simulator, so both give the same update.
         generator = torch.Generator().manual_seed(self.cfg.seed * 1000 + round_no * 10 + self.id)
         update = local_train(self.model, w, self.x, self.y, self.cfg, generator)
-        if self.malicious and self.cfg.attack not in atk.CRAFTED_ATTACKS:
-            update = atk.post_train_update(self.cfg.attack, update, w, torch.Generator().manual_seed(self.cfg.seed * 7919 + round_no))
+        if not self.malicious:
+            return update
+        if self.cfg.attack not in atk.CRAFTED_ATTACKS:
+            return atk.post_train_update(self.cfg.attack, update, w, torch.Generator().manual_seed(self.cfg.seed * 7919 + round_no))
+        shared = [update]
+        if self.cfg.attack == "adaptive_gate":  # the poison it blends in: an update trained on flipped labels
+            shared.append(local_train(self.model, w, self.x, atk.poison_labels(self.y, "label_flip"), self.cfg, generator))
+        post(self.colluders_url, "/share", {"device": self.id, "round": round_no, "poison": len(shared) > 1}, torch.cat(shared).numpy())
+        return None
+
+    def send(self, round_no: int, update: torch.Tensor | None) -> None:
+        if update is None:  # a crafted attacker: fetch the update the attackers agreed on
+            while True:
+                reply, payload = post(self.colluders_url, "/crafted", {"round": round_no})
+                if reply.get("ready"):
+                    update = torch.from_numpy(payload.astype(np.float32))
+                    break
         post(self.report_url, "/update", {"device": self.id, "round": round_no, "n": len(self.y)}, update.numpy())
         self.trained += 1
+
+    def train_and_send(self, round_no: int, w: torch.Tensor) -> None:
+        self.send(round_no, self.train(round_no, w))
 
 
 TICK_SECONDS = 0.5
@@ -142,8 +163,11 @@ def run_devices(devices: list[Device], stream_rate: float = 0.0, linger: float =
                         stop.wait(linger)
                     return {d.id: d.trained for d in devices}
                 rounds.append(announced)
-            for d, (round_no, w) in zip(devices, rounds):
-                d.train_and_send(round_no, w)
+            # Train every hosted device before sending, so a crafted attacker waiting for the others
+            # never holds up a device in the same process that they are waiting for.
+            trained = [d.train(round_no, w) for d, (round_no, w) in zip(devices, rounds)]
+            for d, (round_no, _), update in zip(devices, rounds, trained):
+                d.send(round_no, update)
             after = rounds[0][0]
     finally:
         stop.set()
