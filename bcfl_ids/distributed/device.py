@@ -7,7 +7,12 @@ attackers change their labels, statistics or update here, on the device, as a re
 crafted attack they also talk to each other over their own channel (see collude.py).
 
 Each device signs every update with its own key (see security.py), so nobody on the way can change it
-unnoticed. The public key goes to the server with the device's statistics when it registers.
+unnoticed. The public key goes to the server with the device's statistics when it registers. The key
+can be provisioned ahead (`key`); a device that restarts with the same key rejoins the federation.
+
+Devices are patient: if their fog node or the server cannot be reached for a while, they keep trying
+for up to PATIENCE_SECONDS before giving up, and an update that cannot be delivered is skipped (the
+round goes on without it).
 
 A worker process can host many devices. Each still has its own data, its own model copy and its
 own network requests; sharing a process only saves starting a Python interpreter per device.
@@ -28,12 +33,30 @@ from ..simulator import ClientData, local_train, weights_hash
 from .security import SigningKey
 from .wire import WireError, post
 
+PATIENCE_SECONDS = 300.0
+
+
+class RunEnded(Exception):
+    """The server says the run stopped with an error."""
+
+
+def patiently(call, patience: float = PATIENCE_SECONDS):
+    """Call until it gets through, for up to `patience` seconds of not reaching anyone."""
+    deadline = time.monotonic() + patience
+    while True:
+        try:
+            return call()
+        except WireError as exc:
+            if "cannot reach" not in str(exc) or time.monotonic() > deadline:
+                raise
+            time.sleep(1.0)
+
 # Attacks one device can carry out alone. Crafted attacks also need the attackers' channel.
 DEVICE_ATTACKS = {"none", "label_flip", "random_weights", "sign_flip", "scaling", "targeted_evasion", "scaler_poison"}
 
 
 class Device:
-    def __init__(self, client: ClientData, server_url: str, report_url: str, cfg: SimConfig, colluders_url: str | None = None) -> None:
+    def __init__(self, client: ClientData, server_url: str, report_url: str, cfg: SimConfig, colluders_url: str | None = None, key: SigningKey | None = None) -> None:
         self.id = client.device
         self.client = client
         self.server_url = server_url
@@ -47,7 +70,8 @@ class Device:
         self.y: torch.Tensor | None = None
         self.model = Detector()
         self.trained = 0
-        self.key = SigningKey()  # made here and never sent anywhere; only its public half is
+        self.key = key or SigningKey()  # its private half never leaves the device
+        self.skipped = 0  # updates that could not be delivered
 
     def register(self) -> None:
         stats = client_stats(np.asarray(self.client.x_train))
@@ -73,7 +97,7 @@ class Device:
             header, payload = post(self.report_url, "/round", {"after": after, "device": self.id})
             if header.get("done"):
                 if header.get("error"):
-                    raise WireError(f"the server stopped: {header['error']}")
+                    raise RunEnded(f"the server stopped: {header['error']}")
                 return None
             if not header.get("wait"):
                 return int(header["round"]), torch.from_numpy(payload.astype(np.float32))
@@ -135,53 +159,72 @@ def stream_traffic(devices: list[Device], rate: float, stop: threading.Event) ->
             position[d.id] = int(at[-1]) + 1
             idx = order[d.id][at]
             try:
-                reply, _ = post(d.report_url, "/traffic", {"device": d.id, "labels": np.asarray(y)[idx].astype(int).tolist()}, np.asarray(x)[idx], timeout=10, wait_for=2)
+                reply, _ = post(d.report_url, "/traffic", {"device": d.id, "labels": np.asarray(y)[idx].astype(int).tolist()}, np.asarray(x)[idx], timeout=10, wait_for=0)
             except WireError:
-                return sent  # the gateway has gone: the run is over
+                continue  # this gateway is down or busy: skip it this tick, keep the others going
             if reply.get("ok"):
                 sent[d.id] += per_tick
         stop.wait(max(0.0, TICK_SECONDS - (time.monotonic() - tick)))
     return sent
 
 
+def _take_part(d: Device, train_lock: threading.Lock, errors: dict[int, str]) -> None:
+    """One device's whole run, on its own thread, so a device whose fog node is unreachable waits
+    alone instead of holding up the other devices in its process."""
+    try:
+        patiently(d.register)
+        patiently(d.fetch_scale)
+        after = 0
+        while True:
+            announced = patiently(lambda: d.next_round(after))
+            if announced is None:  # the run is over
+                return
+            round_no, w = announced
+            with train_lock:  # one device trains at a time per process, as before; only the waiting overlaps
+                update = d.train(round_no, w)
+            try:
+                patiently(lambda: d.send(round_no, update), patience=30.0)
+            except WireError:
+                d.skipped += 1  # refused or unreachable: the round goes on without it
+            after = round_no
+    except (WireError, RunEnded) as exc:
+        errors[d.id] = f"{type(exc).__name__}: {exc}"
+
+
 def run_devices(devices: list[Device], stream_rate: float = 0.0, linger: float = 0.0) -> dict[int, int]:
     """Take part until the server says the run is over. Returns the rounds each device trained.
+
+    Each device runs on its own thread. A device that cannot go on (its fog node is gone for longer
+    than PATIENCE_SECONDS, say) drops out; the others carry on. If every device fails, the first
+    error is raised.
 
     With `stream_rate`, each device also replays live traffic to its fog node while it trains, and
     for `linger` seconds after, when the fog node detects with the final model.
     """
-    for d in devices:
-        d.register()
-    for d in devices:
-        d.fetch_scale()
     stop = threading.Event()
     streamer = None
     if stream_rate > 0:
         streamer = threading.Thread(target=stream_traffic, args=(devices, stream_rate, stop), daemon=True)
         streamer.start()
+    train_lock = threading.Lock()
+    errors: dict[int, str] = {}
+    threads = [threading.Thread(target=_take_part, args=(d, train_lock, errors), daemon=True) for d in devices]
     try:
-        after = 0
-        while True:
-            rounds = []
-            for d in devices:
-                announced = d.next_round(after)
-                if announced is None:  # the run is over for everyone, so stop asking
-                    if streamer:
-                        stop.wait(linger)
-                    return {d.id: d.trained for d in devices}
-                rounds.append(announced)
-            # Train every hosted device before sending, so a crafted attacker waiting for the others
-            # never holds up a device in the same process that they are waiting for.
-            trained = [d.train(round_no, w) for d, (round_no, w) in zip(devices, rounds)]
-            for d, (round_no, _), update in zip(devices, rounds, trained):
-                d.send(round_no, update)
-            after = rounds[0][0]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        if errors and len(errors) == len(devices):
+            raise WireError(next(iter(errors.values())))
+        if streamer:
+            stop.wait(linger)
+        return {d.id: d.trained for d in devices}
     finally:
         stop.set()
         if streamer:
             streamer.join(timeout=5)
 
 
-def run_device(device: int, client: ClientData, server_url: str, report_url: str, cfg: SimConfig) -> int:
+def run_device(device: int, client: ClientData, server_url: str, report_url: str, cfg: SimConfig, key: SigningKey | None = None) -> int:
     """One device on its own. Returns the number of rounds it trained."""
-    return run_devices([Device(client, server_url, report_url, cfg)])[device]
+    return run_devices([Device(client, server_url, report_url, cfg, key=key)])[device]
