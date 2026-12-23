@@ -44,6 +44,7 @@ from .security import MaskingKey, SigningKey, mask, mask_fingerprint, verify
 from .wire import Endpoint, WireError, post, process_stats
 
 ROUND_TIMEOUT = 600.0
+ROUND_WAIT_SECONDS = 25.0  # how long a device's request for the next round waits here before it asks again
 
 # A dishonest fog node, to test the server's checks on fog nodes. Nothing here is used unless asked for.
 #   pass_all: reports every update as passing, so attackers' updates go on as if they were clean.
@@ -93,6 +94,8 @@ class FogNode:
         self.mask_seconds = 0.0
         self._lock = threading.Lock()
         self._fetch_lock = threading.Lock()
+        self._round_cv = threading.Condition()  # devices waiting for the next round wait on this together
+        self._round_fetching = False  # one request at a time goes to the server for the next round
         self._send_lock = threading.Lock()
         routes = {"/update": self._update, "/round": self._next_round, "/scale": self._get_scale, "/status": self._status, "/traffic": self._traffic}
         self.endpoint = Endpoint(routes, host, port)
@@ -120,13 +123,31 @@ class FogNode:
             reply, _ = self._fetch("/round", {"after": after, "fog": self.name, "peek": True})
             if reply.get("wait") and after > reply.get("current", after):
                 return {"wait": True}, None
-        with self._fetch_lock:
-            cached = self._round
-            if cached and cached[0].get("round", 0) > after:
-                return cached
-            if self._done is not None:
-                return self._done, None
+        # One request goes to the server; every other device waits for its answer here. Each device
+        # asking the server in turn would queue them for up to POLL_SECONDS each, and the last in line
+        # would time out and reconnect, again and again.
+        deadline = time.monotonic() + ROUND_WAIT_SECONDS
+        with self._round_cv:
+            while True:
+                cached = self._round
+                if cached and cached[0].get("round", 0) > after:
+                    return cached
+                if self._done is not None:
+                    return self._done, None
+                if not self._round_fetching:
+                    self._round_fetching = True
+                    break
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    return {"wait": True}, None  # the device asks again
+                self._round_cv.wait(left)
+        try:
             reply, weights = self._fetch("/round", {"after": after, "fog": self.name})
+        finally:
+            with self._round_cv:
+                self._round_fetching = False
+                self._round_cv.notify_all()
+        with self._round_cv:
             if "round" in reply:
                 self._round = (reply, weights)
                 self._detect_with = (int(reply["round"]), weights)
@@ -135,7 +156,8 @@ class FogNode:
                 if weights is not None:
                     self._detect_with = (int(reply["final_round"]) + 1, weights)  # the trained model
                 weights = None
-            return reply, weights
+            self._round_cv.notify_all()
+        return reply, weights
 
     def _fetch_final(self, last_round: int) -> None:
         try:

@@ -206,3 +206,34 @@ def test_secure_aggregation_skips_a_round_with_a_silent_node_and_carries_on(fede
     f.round(1)
     assert f.server.wait(20) and f.server.timeline[1]["secure_sum"] == "used"
     assert not torch.equal(f.server.w, before) and bool(torch.isfinite(f.server.w).all())
+
+
+def test_many_devices_waiting_for_a_round_do_not_queue(monkeypatch):
+    """Devices waiting at a fog node for the next round all get an answer within one wait, not one after another."""
+    from bcfl_ids.distributed import server as server_module
+    import threading
+
+    monkeypatch.setattr(server_module, "POLL_SECONDS", 0.5)
+    monkeypatch.setattr(fog_module, "ROUND_WAIT_SECONDS", 1.5)
+    fed = Federation(rounds=2)
+    try:
+        fed.register()
+        url = fed.fogs["A"].endpoint.url
+        after = fed.devices[1].next_round(0)[0]  # round 1 is open and stays open: nobody sends an update
+        took = []
+
+        def ask():
+            started = time.monotonic()
+            header, _ = post(url, "/round", {"after": after, "device": 1})
+            took.append((time.monotonic() - started, header))
+
+        threads = [threading.Thread(target=ask) for _ in range(30)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=30)
+        assert len(took) == 30
+        assert all(h.get("wait") for _, h in took)
+        assert max(s for s, _ in took) < 4.0  # one after another, the last would wait 30 x 0.5 s
+    finally:
+        fed.close()
