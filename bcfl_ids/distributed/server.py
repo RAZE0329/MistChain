@@ -17,6 +17,11 @@ sample of the updates it held back from the update store to re-score those too. 
 do not match, or whose combined update disagrees with the other nodes', loses reputation, as devices
 do; one on probation has its combined update left out.
 
+Every update carries its device's signature, checked against the key the device registered. An
+update whose signature fails at the server, though the fog node passed it as well signed, was changed by
+that node: the node fails the round and the device is not blamed. With secure aggregation, aggregating
+fog nodes mask their combined updates, and the server only ever sees their sum.
+
 The server keeps a per-round timeline of its own load and every fog node's, served at /metrics.
 """
 from __future__ import annotations
@@ -35,6 +40,7 @@ from ..ledger import InMemoryLedger, canonical_hash
 from ..model import initial_weights
 from ..scaler import ClientStats, aggregate_pooled, aggregate_robust
 from ..simulator import update_bytes, weights_hash
+from .security import unmask_sum, verify
 from .topology import Topology
 from .wire import Endpoint, WireError, post, process_stats
 
@@ -45,7 +51,7 @@ RECHECK_TOLERANCE = 1e-3  # a fog node's cosine and size ratio may differ from t
 
 
 class AggregationServer:
-    def __init__(self, cfg: SimConfig, topology: Topology, ledger=None, store=None, host: str = "127.0.0.1", port: int = 0, forward: str = "updates", data: str = "", spot_checks: int = SPOT_CHECKS) -> None:
+    def __init__(self, cfg: SimConfig, topology: Topology, ledger=None, store=None, host: str = "127.0.0.1", port: int = 0, forward: str = "updates", data: str = "", spot_checks: int = SPOT_CHECKS, secure_agg: bool = False) -> None:
         if forward not in FORWARD_MODES:
             raise ValueError(f"forward must be one of {FORWARD_MODES}")
         if forward == "aggregate" and any(f is None for f in topology.fog_of.values()):
@@ -54,6 +60,12 @@ class AggregationServer:
         self.defence = DEFENCES[cfg.defence]
         if self.defence.cross_check and any(f is None for f in topology.fog_of.values()):
             raise ValueError("the cross-node check needs every device behind a fog node")
+        if secure_agg and forward != "aggregate":
+            raise ValueError("secure aggregation masks fog nodes' combined updates, so it needs aggregate forwarding")
+        self.secure_agg = secure_agg
+        self.keys: dict[int, str] = {}  # device -> its public signing key
+        self.mask_keys: dict[str, str] = {}  # fog node -> its public masking key (secure aggregation)
+        self.peers: list[str] = sorted(topology.fogs)  # fog nodes in this round's masking
         self.topology = topology
         self.devices = sorted(topology.devices)
         self.routes_via = topology.fog_of
@@ -85,7 +97,7 @@ class AggregationServer:
         self._last_server = {"bytes_in": 0, "bytes_out": 0, "requests": 0}
         self._last_fog: dict[str, dict] = {}
         self._cv = threading.Condition()
-        routes = {"/register": self._register, "/scale": self._scale, "/round": self._next_round, "/update": self._update, "/fog_batch": self._fog_batch, "/fog_reference": self._fog_reference, "/metrics": self._metrics}
+        routes = {"/register": self._register, "/scale": self._scale, "/round": self._next_round, "/update": self._update, "/fog_batch": self._fog_batch, "/fog_reference": self._fog_reference, "/keys": self._keys, "/fog_keys": self._fog_keys, "/metrics": self._metrics}
         self.endpoint = Endpoint(routes, host, port)
 
     # Routes -----------------------------------------------------------------------------------
@@ -98,6 +110,9 @@ class AggregationServer:
         with self._cv:
             if device in self.stats:
                 raise WireError(f"device {device} registered twice")
+            if not header.get("key"):
+                raise WireError(f"device {device} sent no public key")
+            self.keys[device] = header["key"]  # first come: in a deployment, provision keys ahead instead
             self.stats[device] = ClientStats(float(header["n"]), s, q)
             if len(self.stats) == len(self.devices):
                 self._agree_scale()
@@ -125,6 +140,36 @@ class AggregationServer:
                 return {"ready": False, "done": self.done}, None
             return {"ready": True}, np.concatenate([self.scale.mean, self.scale.std]).astype(np.float64)
 
+    def _keys(self, header: dict, payload) -> tuple[dict, None]:
+        """A fog node asks for its devices' public keys, to check signatures as updates arrive."""
+        fog = header.get("fog")
+        if fog not in self.topology.fogs:
+            raise WireError(f"{fog} is not a fog node of this federation")
+        self._note_fog(header)
+        with self._cv:
+            self._cv.wait_for(lambda: self.scale is not None or self.done, timeout=POLL_SECONDS)
+            if self.done:
+                return {"done": True}, None
+            if self.scale is None:
+                return {"ready": False}, None
+            return {"ready": True, "keys": {str(d): self.keys[d] for d in self.topology.fogs[fog]}}, None
+
+    def _fog_keys(self, header: dict, payload) -> tuple[dict, None]:
+        """Secure aggregation: each fog node's masking key, passed on to every other node."""
+        fog = header.get("fog")
+        if not self.secure_agg or fog not in self.topology.fogs:
+            raise WireError("no secure aggregation in this run, or not a fog node of it")
+        with self._cv:
+            if fog not in self.mask_keys:
+                self.mask_keys[fog] = header["key"]
+                self._cv.notify_all()
+            self._cv.wait_for(lambda: len(self.mask_keys) == len(self.topology.fogs) or self.done, timeout=POLL_SECONDS)
+            if self.done:
+                return {"done": True}, None
+            if len(self.mask_keys) < len(self.topology.fogs):
+                return {"wait": True}, None
+            return {"ready": True, "keys": dict(self.mask_keys)}, None
+
     def _note_fog(self, header: dict) -> None:
         if header.get("fog") in self.topology.fogs and header.get("url"):
             self.fog_urls[header["fog"]] = header["url"]
@@ -141,6 +186,7 @@ class AggregationServer:
             return {
                 "round": self.round, "rounds": self.cfg.rounds, "defence": self.cfg.defence, "forward": self.forward,
                 "trim": self.cfg.trim, "krum_f": self.cfg.krum_f, "probation": self.probation,
+                "secure": self.secure_agg, "peers": self.peers,
             }, self.w.numpy()
 
     def _update(self, header: dict, payload: np.ndarray) -> tuple[dict, None]:
@@ -150,7 +196,10 @@ class AggregationServer:
             raise WireError(f"device {device} is not part of this federation")
         if self.routes_via[device] is not None:
             raise WireError(f"device {device} must report through fog node {self.routes_via[device]}")
-        self._accept(int(header["round"]), {device: {"n": int(header["n"]), "update": torch.from_numpy(payload.astype(np.float32)), "verdict": None, "fog": None}})
+        update = torch.from_numpy(payload.astype(np.float32))
+        if not verify(self.keys[device], header.get("signature"), device, int(header["round"]), int(header["n"]), weights_hash(update)):
+            raise WireError(f"device {device}'s update is not signed with its key")
+        self._accept(int(header["round"]), {device: {"n": int(header["n"]), "update": update, "verdict": None, "fog": None}})
         return {"ok": True}, None
 
     def _fog_batch(self, header: dict, payload: np.ndarray | None) -> tuple[dict, None]:
@@ -159,6 +208,14 @@ class AggregationServer:
         mode = header.get("mode", "updates")
         if mode != self.forward:
             raise WireError(f"fog node {fog} forwards {mode}, but this server expects {self.forward}")
+        masked = None
+        if header.get("masked"):
+            if not self.secure_agg or payload is None or payload.dtype != np.uint64:
+                raise WireError(f"fog node {fog} sent a masked update, but this run does not use secure aggregation")
+            masked, payload = payload, None
+        elif self.secure_agg and fog in self.peers:
+            raise WireError(f"fog node {fog} must mask its combined update")
+        round_no = int(header["round"])
         vectors = [] if payload is None else list(torch.from_numpy(payload.astype(np.float32)).reshape(-1, self.w.numel()))
         arrived = {}
         for item in header["items"]:
@@ -168,12 +225,18 @@ class AggregationServer:
             update = None
             if mode == "updates" and item["forwarded"]:
                 update = vectors.pop(0)
-                if weights_hash(update) != item["update_hash"]:
-                    raise WireError(f"device {device}'s update does not match the hash fog node {fog} sent")
-            arrived[device] = {"n": int(item["n"]), "update": update, "update_hash": item["update_hash"], "verdict": GateVerdict(**item["verdict"]), "fog": fog, "fog_included": item.get("included")}
+            n = int(item["n"])
+            signed = verify(self.keys[device], item.get("signature"), device, round_no, n, item["update_hash"])
+            matches = update is None or weights_hash(update) == item["update_hash"]
+            # The node checked the signature on arrival. If it says the signature was good, any failure now
+            # is the node's doing. If it says it was bad, the server can confirm that from the signature.
+            forged = (item.get("signature_ok", True) and not signed) or not matches
+            false_alarm = not item.get("signature_ok", True) and signed
+            arrived[device] = {"n": n, "update": None if forged else update, "update_hash": item["update_hash"], "verdict": GateVerdict(**item["verdict"]), "fog": fog,
+                               "fog_included": item.get("included"), "forged": forged, "false_alarm": false_alarm, "signature": item.get("signature")}
         aggregate = None
         if mode == "aggregate":
-            aggregate = vectors.pop(0) if vectors else None
+            aggregate = masked if masked is not None else vectors.pop(0) if vectors else None
         if vectors:
             raise WireError(f"fog node {fog} sent more vectors than it declared")
         with self._cv:
@@ -217,16 +280,19 @@ class AggregationServer:
             return None
 
     def _check_fogs(self, round_no: int) -> set[str]:
-        """Re-score what each fog node decided, and update its reputation. Returns the nodes to leave out.
+        """Check what each fog node did this round, and update its reputation. Returns the nodes to leave out.
 
-        Every forwarded update is re-scored. Held-back updates are fetched from the update store, a
-        few per node per round, chosen at random, so a node cannot know which ones will be checked.
-        A verdict the server finds wrong is replaced by the server's own, in the record and the ledger.
+        Under every fog defence: an update the node passed as well signed must still verify here, and a
+        signature the node called bad must really be bad. With the cross-node check, the server also
+        re-scores every forwarded update, and fetches a few held-back updates per node from the update
+        store, chosen at random so a node cannot know which ones will be checked, to re-score those. A
+        verdict the server finds wrong is replaced by its own, in the record and on the ledger.
         """
-        reference, size = self.reference
+        recheck = self.defence.cross_check and self.reference is not None
+        reference, size = self.reference if recheck else (None, 0.0)
         rng = random.Random(self.cfg.seed * 1_000_003 + round_no)
         aggregate_verdicts: dict[str, GateVerdict] = {}
-        if self.forward == "aggregate":
+        if recheck and self.forward == "aggregate" and not self.secure_agg:  # masked updates cannot be compared
             parts = {f: v for f, (v, weight) in self.fog_sums.items() if v is not None and weight > 0}
             if len(parts) >= 3:  # with fewer nodes there is no majority to compare against
                 names = sorted(parts)
@@ -236,38 +302,45 @@ class AggregationServer:
         left_out: set[str] = set()
         report = {}
         for fog, members in sorted(self.topology.fogs.items()):
-            held = [d for d in members if self.inbox[d]["update"] is None]
-            sample = rng.sample(held, min(self.spot_checks, len(held))) if self.store is not None else []
+            forged = [d for d in members if self.inbox[d]["forged"]]
+            false_alarms = [d for d in members if self.inbox[d]["false_alarm"]]
             checked, wrong, missing = 0, [], []
-            for d in [d for d in members if self.inbox[d]["update"] is not None] + sample:
-                item = self.inbox[d]
-                update = item["update"] if item["update"] is not None else self._fetch_update(item["update_hash"])
-                if update is None:
-                    missing.append(d)  # a node must store every update it does not forward
-                    continue
-                checked += 1
-                own = score_against(update.unsqueeze(0), reference, size, self.cfg.cos_min, self.cfg.ratio_max)[0]
-                claim: GateVerdict = item["verdict"]
-                if own.passed != claim.passed or abs(own.cosine - claim.cosine) > RECHECK_TOLERANCE or abs(own.norm_ratio - claim.norm_ratio) > RECHECK_TOLERANCE * max(1.0, own.norm_ratio):
-                    wrong.append(d)
-                    said = "pass" if claim.passed else "fail"
-                    item["verdict"] = GateVerdict(own.cosine, own.norm_ratio, own.passed, own.score, f"fog node {fog} reported {said} (cosine {claim.cosine:.3f}); the server's re-check: {own.reason}")
-                    item["update"] = update if own.passed else item["update"]  # a passing update held back unfairly is used after all
-            fog_median = self.references[fog][0]
-            agreement = float(fog_median @ reference / (fog_median.norm().clamp_min(1e-12) * reference.norm().clamp_min(1e-12)))
+            if recheck:
+                held = [d for d in members if self.inbox[d]["update"] is None and not self.inbox[d]["forged"]]
+                sample = rng.sample(held, min(self.spot_checks, len(held))) if self.store is not None else []
+                for d in [d for d in members if self.inbox[d]["update"] is not None] + sample:
+                    item = self.inbox[d]
+                    update = item["update"] if item["update"] is not None else self._fetch_update(item["update_hash"])
+                    if update is None:
+                        missing.append(d)  # a node must store every update it does not forward
+                        continue
+                    checked += 1
+                    own = score_against(update.unsqueeze(0), reference, size, self.cfg.cos_min, self.cfg.ratio_max)[0]
+                    if not verify(self.keys[d], item["signature"], d, round_no, item["n"], item["update_hash"]):
+                        own = GateVerdict(own.cosine, own.norm_ratio, False, min(own.score, SCORE_PASS - 1), "the update's signature does not verify")
+                    claim: GateVerdict = item["verdict"]
+                    if own.passed != claim.passed or abs(own.cosine - claim.cosine) > RECHECK_TOLERANCE or abs(own.norm_ratio - claim.norm_ratio) > RECHECK_TOLERANCE * max(1.0, own.norm_ratio):
+                        wrong.append(d)
+                        said = "pass" if claim.passed else "fail"
+                        item["verdict"] = GateVerdict(own.cosine, own.norm_ratio, own.passed, own.score, f"fog node {fog} reported {said} (cosine {claim.cosine:.3f}); the server's re-check: {own.reason}")
+                        item["update"] = update if own.passed else item["update"]  # a passing update held back unfairly is used after all
             combined = aggregate_verdicts.get(fog)
-            passed = not wrong and not missing and (combined is None or combined.passed)
+            passed = not wrong and not missing and not forged and not false_alarms and (combined is None or combined.passed)
             before = self.fog_reputation[fog]
             self.fog_reputation[fog] = max(REP_FLOOR, min(REP_CAP, before + (REP_GAIN if passed else -REP_LOSS)))
-            if self.forward == "aggregate" and (not passed or before < REP_PROBATION):
+            # Masked updates arrive as one sum, so a node can only be left out from the next round's pairing.
+            if self.forward == "aggregate" and not self.secure_agg and (not passed or before < REP_PROBATION):
                 left_out.add(fog)
             report[fog] = {
-                "checked": checked, "wrong": wrong, "missing": missing, "passed": passed,
-                # Below cos_min: most of this node's devices disagree with the other nodes (crowded by attackers?).
-                "median_cosine": round(agreement, 6), "crowded": agreement < self.cfg.cos_min,
+                "checked": checked, "wrong": wrong, "missing": missing, "forged": forged, "false_alarms": false_alarms, "passed": passed,
                 "aggregate_cosine": None if combined is None else combined.cosine, "aggregate_passed": None if combined is None else combined.passed,
                 "rep_before": before, "reputation": self.fog_reputation[fog], "left_out": fog in left_out,
             }
+            if recheck:
+                fog_median = self.references[fog][0]
+                agreement = float(fog_median @ reference / (fog_median.norm().clamp_min(1e-12) * reference.norm().clamp_min(1e-12)))
+                # Below cos_min: most of this node's devices disagree with the other nodes (crowded by attackers?).
+                report[fog] |= {"median_cosine": round(agreement, 6), "crowded": agreement < self.cfg.cos_min}
         self.fog_checks = report
         return left_out
 
@@ -339,7 +412,7 @@ class AggregationServer:
                     v = GateVerdict(v.cosine, v.norm_ratio, True, max(v.score, SCORE_PASS), "gate disabled")
                 self.inbox[d]["verdict"] = v
                 self.inbox[d]["update_hash"] = weights_hash(self.inbox[d]["update"])
-        left_out = self._check_fogs(round_no) if self.defence.cross_check else set()
+        left_out = self._check_fogs(round_no) if self.topology.fogs else set()
 
         kept, sizes = [], []
         rejected = 0
@@ -350,7 +423,11 @@ class AggregationServer:
             on_probation = self.defence.reputation and rep_before < REP_PROBATION
             included = is_included(v, self.defence, rep_before)
             reason = v.reason if not on_probation or not v.passed else "passed the gate, but on probation"
-            if item["fog"] in left_out:
+            if item.get("forged"):
+                # The device signed something else: fog node changed it. The device keeps its standing.
+                included = False
+                reason = f"changed after the device signed it, by fog node {item['fog']}; not used, and the device is not blamed"
+            elif item["fog"] in left_out:
                 included = False
                 reason = f"{reason}; fog node {item['fog']}'s combined update was left out (node failed the server's checks or is on probation)"
             elif self.forward == "aggregate" and item["fog_included"] != included:
@@ -381,7 +458,9 @@ class AggregationServer:
                 sizes.append(float(item["n"]))
 
         accepted = sum(r["included"] for r in self.records[-len(self.devices):])
-        if self.forward == "aggregate":
+        if self.forward == "aggregate" and self.secure_agg:
+            self._apply_masked_sum()
+        elif self.forward == "aggregate":
             parts = [(vec, weight) for fog, (vec, weight) in sorted(self.fog_sums.items()) if vec is not None and weight > 0 and fog not in left_out]
             if parts:
                 mean = dataclasses.replace(self.defence, agg="mean")  # fog nodes already applied the robust rule
@@ -399,11 +478,26 @@ class AggregationServer:
         self.references = {}
         self.reference = None
         self.probation = [d for d in self.devices if self.defence.reputation and self.ledger.reputation(d) < REP_PROBATION]
+        self.peers = [f for f in sorted(self.topology.fogs) if self.fog_reputation[f] >= REP_PROBATION]
         if round_no >= self.cfg.rounds:
             self.done = True
         else:
             self.round += 1
         self._cv.notify_all()
+
+    def _apply_masked_sum(self) -> None:
+        """Secure aggregation: add up the masked updates; the masks cancel and leave the weighted sum."""
+        if not self.peers:
+            return  # every fog node is on probation: the model stays as it is
+        missing = [f for f in self.peers if self.fog_sums.get(f, (None, 0))[0] is None]
+        if missing:
+            raise WireError(f"fog nodes {missing} sent no masked update, so the masks cannot cancel")
+        total_weight = sum(self.fog_sums[f][1] for f in self.peers)
+        if total_weight <= 0:
+            return
+        step = torch.from_numpy((unmask_sum([self.fog_sums[f][0] for f in self.peers]) / total_weight).astype(np.float32))
+        mean = dataclasses.replace(self.defence, agg="mean")
+        self.w = apply_round(self.w, step.unsqueeze(0), [0], torch.tensor([1.0]), mean, 0, 0)
 
     def _log_round(self, round_no: int, accepted: int, rejected: int) -> None:
         now = time.perf_counter()
@@ -431,7 +525,7 @@ class AggregationServer:
             "round": round_no, "at": round(time.time() - self.started_at, 3), "seconds": round(now - self._round_started, 4),
             "accepted": accepted, "rejected": rejected, "devices": len(self.devices),
             "server": {**server, **process_stats()}, "fog": fogs,
-            **({"fog_checks": self.fog_checks} if self.defence.cross_check else {}),
+            **({"fog_checks": self.fog_checks} if self.topology.fogs else {}),
         })
         self._round_started = now
 
@@ -461,5 +555,6 @@ class AggregationServer:
                 "error": self.error,
                 "ledger_backend": self.ledger.backend,
                 "training_rows": int(sum(c.n for c in self.stats.values())),
-                "fog_reputation": dict(self.fog_reputation) if self.defence.cross_check else None,
+                "fog_reputation": dict(self.fog_reputation) if self.topology.fogs else None,
+                "secure_agg": self.secure_agg,
             }
