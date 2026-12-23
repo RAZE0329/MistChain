@@ -465,7 +465,7 @@ class AggregationServer:
                 left_out.add(fog)
             report[fog] = {
                 "checked": checked, "wrong": wrong, "missing": missing, "forged": forged, "false_alarms": false_alarms, "passed": passed,
-                "silent": silent, "problems": problems, "devices_absent": absent,
+                "silent": silent, "problems": problems, "devices_absent": absent, "median_cosine": None, "crowded": False,
                 "aggregate_cosine": None if combined is None else combined.cosine, "aggregate_passed": None if combined is None else combined.passed,
                 "rep_before": before, "reputation": self.fog_reputation[fog], "left_out": fog in left_out,
             }
