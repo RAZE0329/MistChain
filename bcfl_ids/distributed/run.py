@@ -9,15 +9,18 @@ On this computer, every role in its own process:
     python -m bcfl_ids.distributed.run local --defence fog_cross --attack sign_flip --attacker-ids 4 5 6   # crowded fog node B
     python -m bcfl_ids.distributed.run local --defence fog_cross --attack lie --attacker-ids 1 2           # crafted, over the network
     python -m bcfl_ids.distributed.run local --defence fog_cross --bad-fogs B --fog-attack pass_all --store /tmp/store
+    python -m bcfl_ids.distributed.run local --defence fog_cross --tls --forward aggregate --secure-agg  # encrypted, masked
 
 `--per-device K` splits each of the nine real devices' traffic into K virtual devices (9K in all),
 spread over `--fogs` fog nodes. Every virtual device trains on its own share of real N-BaIoT records.
 
-One role per computer, for a real network (start the server first, then fog nodes, then devices):
+One role per computer, for a real network (start the server first, then fog nodes, then devices).
+Make the certificates once, copy the folder to every computer, and use https addresses:
 
-    python -m bcfl_ids.distributed.run server --host 0.0.0.0 --port 9100 --rounds 3
-    python -m bcfl_ids.distributed.run fog --name A --host 0.0.0.0 --port 9101 --server http://SERVER:9100
-    python -m bcfl_ids.distributed.run device --device 1 --server http://SERVER:9100 --report http://FOG_A:9101
+    python -m bcfl_ids.distributed.run certs --dir certs --hosts SERVER FOG_A FOG_B FOG_C
+    python -m bcfl_ids.distributed.run server --host 0.0.0.0 --port 9100 --rounds 3 --certs certs --me SERVER
+    python -m bcfl_ids.distributed.run fog --name A --host 0.0.0.0 --port 9101 --server https://SERVER:9100 --certs certs --me FOG_A
+    python -m bcfl_ids.distributed.run device --device 1 --server https://SERVER:9100 --report https://FOG_A:9101 --certs certs
 
 While a run is going, the server's /metrics route gives its live per-round timeline (see
 `python -m bcfl_ids.distributed.watch`).
@@ -30,6 +33,8 @@ import multiprocessing as mp
 import os
 import queue
 import random
+import shutil
+import tempfile
 import time
 from pathlib import Path
 
@@ -41,7 +46,9 @@ from ..config import DEFENCES, FOG_GROUPS, SimConfig
 from ..simulator import choose_attackers
 from .collude import Colluders
 from .device import DEVICE_ATTACKS, Device, run_device, run_devices
+from . import wire
 from .fog import FOG_ATTACKS, FogNode
+from .security import certificate_files, make_certificates
 from .server import FORWARD_MODES, SPOT_CHECKS, AggregationServer
 from .topology import Topology, classic, data_label, load_device, scaled
 
@@ -55,6 +62,21 @@ def make_store(store_dir: str | None, ipfs_api: str | None):
     from ..storage import IpfsClient, UpdateStore
 
     return UpdateStore(Path(store_dir), IpfsClient(ipfs_api) if ipfs_api else None)
+
+
+def setup_tls(certs: dict | None, serve: bool = True) -> None:
+    """In a process: trust only the federation's authority, and serve with its certificate."""
+    if certs:
+        wire.use_tls(certs["ca"], certs["cert"] if serve else None, certs["key"] if serve else None)
+
+
+def certificate_paths(folder: str | None, me: str | None) -> dict | None:
+    if not folder:
+        return None
+    try:
+        return certificate_files(folder, me)
+    except FileNotFoundError as exc:
+        raise SystemExit(str(exc)) from None
 
 
 def make_ledger(chain_rpc: str | None):
@@ -89,9 +111,10 @@ def pick_attackers(cfg: SimConfig, topology: Topology, share: float | None, crow
 
 # Process entry points (top level, so they can be started with "spawn" on every platform) ----------
 
-def _server_main(cfg: dict, topology: dict, forward: str, store: tuple, chain_rpc: str | None, out: mp.Queue, timeout: float, port: int, data: str, stop, spot_checks: int = SPOT_CHECKS) -> None:
+def _server_main(cfg: dict, topology: dict, forward: str, store: tuple, chain_rpc: str | None, out: mp.Queue, timeout: float, port: int, data: str, stop, spot_checks: int = SPOT_CHECKS, certs: dict | None = None, secure_agg: bool = False) -> None:
     torch.set_num_threads(1)
-    server = AggregationServer(SimConfig(**cfg), Topology.from_dict(topology), make_ledger(chain_rpc), make_store(*store), port=port, forward=forward, data=data, spot_checks=spot_checks).start()
+    setup_tls(certs)
+    server = AggregationServer(SimConfig(**cfg), Topology.from_dict(topology), make_ledger(chain_rpc), make_store(*store), port=port, forward=forward, data=data, spot_checks=spot_checks, secure_agg=secure_agg).start()
     out.put(("url", "server", server.endpoint.url))
     finished = server.wait(timeout)
     result = server.result()
@@ -102,10 +125,11 @@ def _server_main(cfg: dict, topology: dict, forward: str, store: tuple, chain_rp
     server.endpoint.close()
 
 
-def _fog_main(groups: dict[str, list[int]], server_url: str, cos_min: float, ratio_max: float, forward: str, store: tuple, out: mp.Queue, stop, misbehave: dict[str, str] | None = None) -> None:
+def _fog_main(groups: dict[str, list[int]], server_url: str, cos_min: float, ratio_max: float, forward: str, store: tuple, out: mp.Queue, stop, misbehave: dict[str, str] | None = None, certs: dict | None = None) -> None:
     """One or more fog nodes. Each keeps its own address, state and threads; sharing a process
     only saves memory (every Python process that loads PyTorch takes a few hundred MB)."""
     torch.set_num_threads(1)
+    setup_tls(certs)
     misbehave = misbehave or {}
     nodes = [FogNode(name, devices, server_url, cos_min, ratio_max, make_store(*store), forward=forward, misbehave=misbehave.get(name)).start() for name, devices in groups.items()]
     for node in nodes:
@@ -115,8 +139,9 @@ def _fog_main(groups: dict[str, list[int]], server_url: str, cos_min: float, rat
         node.close()
 
 
-def _worker_main(worker: int, devices: list[int], topology: dict, data_path: str | None, max_rows: int | None, server_url: str, report: dict, cfg: dict, out: mp.Queue, stream_rate: float, linger: float, colluders_url: str | None = None) -> None:
+def _worker_main(worker: int, devices: list[int], topology: dict, data_path: str | None, max_rows: int | None, server_url: str, report: dict, cfg: dict, out: mp.Queue, stream_rate: float, linger: float, colluders_url: str | None = None, certs: dict | None = None) -> None:
     torch.set_num_threads(1)
+    setup_tls(certs, serve=False)
     try:
         topo = Topology.from_dict(topology)
         config = SimConfig(**cfg)
@@ -174,6 +199,8 @@ def run_federation(
     bad_fogs: list[str] | None = None,
     fog_attack: str = "pass_all",
     spot_checks: int = SPOT_CHECKS,
+    tls: bool = False,
+    secure_agg: bool = False,
 ) -> dict:
     """Run one federation: a server process, fog node processes and device worker processes.
 
@@ -186,6 +213,9 @@ def run_federation(
 
     `bad_fogs` names fog nodes that misbehave as `fog_attack` says (see fog.FOG_ATTACKS), to test the
     server's checks on fog nodes, which need the cross-node check ("fog_cross") and an update store.
+
+    `tls` encrypts every link with certificates from a certificate authority made for this run.
+    `secure_agg` (with forward="aggregate") has fog nodes mask their combined updates.
     """
     if cfg.attack not in DEVICE_ATTACKS and cfg.attack not in atk.CRAFTED_ATTACKS:
         raise ValueError(f"{cfg.attack} cannot run over the network")
@@ -198,6 +228,12 @@ def run_federation(
     colluders = Colluders(cfg, len(topology.devices)).start() if attackers and cfg.attack in atk.CRAFTED_ATTACKS else None
     workers = workers or min(len(topology.devices), os.cpu_count() or 1)
     store = (store_dir, ipfs_api)
+    certs = None
+    if tls:
+        made = make_certificates(tempfile.mkdtemp(prefix="bcfl-certs-"), ["127.0.0.1"])
+        certs = {"ca": made["ca"], **made["hosts"]["127.0.0.1"]}  # one computer, one certificate
+    tls_before = wire.tls_state()
+    setup_tls(certs, serve=False)  # this process asks the fog nodes for their final counters
 
     ctx = mp.get_context("spawn")
     out = ctx.Queue()
@@ -205,7 +241,7 @@ def run_federation(
     started = time.monotonic()
     deadline = started + timeout
     seen: dict = {}
-    processes = [ctx.Process(target=_server_main, args=(cfg.to_dict(), topology.to_dict(), forward, store, chain_rpc, out, timeout, server_port, data_label(data_path), stop, spot_checks), daemon=True, name="server")]
+    processes = [ctx.Process(target=_server_main, args=(cfg.to_dict(), topology.to_dict(), forward, store, chain_rpc, out, timeout, server_port, data_label(data_path), stop, spot_checks, certs, secure_agg), daemon=True, name="server")]
     processes[0].start()
     try:
         server_url = _wait_for(out, "url", "server", deadline, seen, processes)
@@ -215,7 +251,7 @@ def run_federation(
         for i in range(hosts):
             groups = {name: topology.fogs[name] for name in names[i::hosts]}
             misbehave = {name: fog_attack for name in bad_fogs or [] if name in groups}
-            p = ctx.Process(target=_fog_main, args=(groups, server_url, cfg.cos_min, cfg.ratio_max, forward, store, out, stop, misbehave), daemon=True, name=f"fog-host-{i}")
+            p = ctx.Process(target=_fog_main, args=(groups, server_url, cfg.cos_min, cfg.ratio_max, forward, store, out, stop, misbehave, certs), daemon=True, name=f"fog-host-{i}")
             p.start()
             processes.append(p)
         for name in names:
@@ -223,7 +259,7 @@ def run_federation(
         report = {d: fog_urls[f] if f is not None else server_url for d, f in topology.fog_of.items()}
         shares = [topology.devices[i::workers] for i in range(workers)]
         for i, devices in enumerate(shares):
-            p = ctx.Process(target=_worker_main, args=(i, devices, topology.to_dict(), data_path, max_rows, server_url, report, cfg.to_dict(), out, stream_rate, linger, colluders and colluders.endpoint.url), daemon=True, name=f"devices-{i}")
+            p = ctx.Process(target=_worker_main, args=(i, devices, topology.to_dict(), data_path, max_rows, server_url, report, cfg.to_dict(), out, stream_rate, linger, colluders and colluders.endpoint.url, certs), daemon=True, name=f"devices-{i}")
             p.start()
             processes.append(p)
         result = _wait_for(out, "result", "server", deadline + 5, seen, processes)
@@ -239,12 +275,16 @@ def run_federation(
                 p.terminate()
         if colluders:
             colluders.close()
+        wire.restore_tls(tls_before)
+        if certs:
+            shutil.rmtree(Path(certs["ca"]).parent, ignore_errors=True)
     errors = [w["error"] for w in result["workers"].values() if "error" in w]
     result["error"] = result["error"] or (errors[0] if errors else None)
     result["weights"] = torch.from_numpy(result["weights"])
     result["attacker_ids"] = attackers
     result["bad_fogs"] = {name: fog_attack for name in bad_fogs or []}
     result["processes"] = len(processes)
+    result["tls"] = tls
     result["data"] = data_label(data_path)
     result["wall_seconds"] = time.monotonic() - started
     return result
@@ -325,6 +365,8 @@ def main() -> None:
     local.add_argument("--bad-fogs", nargs="*", help="fog nodes that misbehave (to test the server's checks on them)")
     local.add_argument("--fog-attack", default="pass_all", choices=FOG_ATTACKS, help="how the bad fog nodes misbehave")
     local.add_argument("--spot-checks", type=int, default=SPOT_CHECKS, help="held-back updates per fog node per round the server re-checks")
+    local.add_argument("--tls", action="store_true", help="encrypt every link (certificates made for this run)")
+    local.add_argument("--secure-agg", action="store_true", help="fog nodes mask their combined updates (needs --forward aggregate)")
     local.add_argument("--max-rows", type=int, help="training rows per device, at most")
     local.add_argument("--workers", type=int, help="device worker processes (default: one per CPU)")
     local.add_argument("--fog-processes", type=int, help="processes the fog nodes are spread over (default: one per CPU)")
@@ -335,9 +377,17 @@ def main() -> None:
     local.add_argument("--timeout", type=float, default=3600)
     local.add_argument("--json", help="write the result here")
 
+    certs = sub.add_parser("certs", help="make the federation's certificate authority and certificate")
+    certs.add_argument("--dir", required=True)
+    certs.add_argument("--hosts", nargs="+", required=True, help="every computer's address or host name")
+    certs.add_argument("--days", type=int, default=30)
+
     server = sub.add_parser("server", help="the aggregation server")
     run_options(server)
     server.add_argument("--forward", default="updates", choices=FORWARD_MODES)
+    server.add_argument("--secure-agg", action="store_true")
+    server.add_argument("--certs", help="folder made by `run certs`")
+    server.add_argument("--me", help="this computer's name in `run certs --hosts` (its certificate)")
     server.add_argument("--chain")
     server.add_argument("--host", default="127.0.0.1")
     server.add_argument("--port", type=int, default=9100)
@@ -352,12 +402,15 @@ def main() -> None:
     fog.add_argument("--ratio-max", type=float, default=SimConfig.ratio_max)
     fog.add_argument("--store")
     fog.add_argument("--ipfs")
+    fog.add_argument("--certs", help="folder made by `run certs`")
+    fog.add_argument("--me", help="this computer's name in `run certs --hosts` (its certificate)")
 
     device = sub.add_parser("device", help="one device of the classic federation")
     run_options(device)
     device.add_argument("--device", type=int, required=True)
     device.add_argument("--server", required=True)
     device.add_argument("--report", help="its fog node's address; the server's if it has none")
+    device.add_argument("--certs", help="folder made by `run certs`")
 
     args = parser.parse_args()
     torch.set_num_threads(1)
@@ -367,20 +420,26 @@ def main() -> None:
         if args.per_device:
             n_fog = args.fogs if args.fogs is not None else max(1, args.per_device * 9 // 50)
             topology = scaled(args.per_device, n_fog)
-        result = run_federation(cfg, args.data, args.store, args.ipfs, args.chain, args.timeout, topology, args.forward, args.workers, args.max_rows, args.attack_share, args.port, args.stream, args.linger, args.fog_processes, args.crowd, args.bad_fogs, args.fog_attack, args.spot_checks)
+        result = run_federation(cfg, args.data, args.store, args.ipfs, args.chain, args.timeout, topology, args.forward, args.workers, args.max_rows, args.attack_share, args.port, args.stream, args.linger, args.fog_processes, args.crowd, args.bad_fogs, args.fog_attack, args.spot_checks, args.tls, args.secure_agg)
         if result["error"]:
             raise SystemExit(f"run failed: {result['error']}")
         _summary(result, args.data)
         if args.json:
             Path(args.json).write_text(json.dumps({k: v for k, v in result.items() if k != "weights"}, indent=1, default=str))
+    elif args.role == "certs":
+        made = make_certificates(args.dir, args.hosts, args.days)
+        print(f"made {made['ca']} and a certificate for each of {', '.join(args.hosts)}.")
+        print("Give ca.pem to every computer, and each computer only its own <host>.pem and <host>.key.")
     elif args.role == "server":
         cfg = _config(args)
         cfg.attacker_ids = []
-        srv = AggregationServer(cfg, classic(cfg.defence), make_ledger(args.chain), make_store(args.store, args.ipfs), args.host, args.port, args.forward).start()
+        setup_tls(certificate_paths(args.certs, args.me or args.host))
+        srv = AggregationServer(cfg, classic(cfg.defence), make_ledger(args.chain), make_store(args.store, args.ipfs), args.host, args.port, args.forward, secure_agg=args.secure_agg).start()
         print(f"server listening on {srv.endpoint.url}", flush=True)
         srv.wait(timeout=24 * 3600)
         print(json.dumps({"models": srv.result()["models"], "error": srv.error}, indent=1))
     elif args.role == "fog":
+        setup_tls(certificate_paths(args.certs, args.me or args.host))
         node = FogNode(args.name, list(FOG_GROUPS[args.name]), args.server, args.cos_min, args.ratio_max, make_store(args.store, args.ipfs), args.host, args.port, args.forward).start()
         print(f"fog node {args.name} listening on {node.endpoint.url}, serving devices {node.devices}", flush=True)
         try:
@@ -390,6 +449,7 @@ def main() -> None:
             node.close()
     else:
         cfg = _config(args)
+        setup_tls(certificate_paths(args.certs, None), serve=False)
         rounds = run_device(args.device, load_device(args.device, None, args.data), args.server, args.report or args.server, cfg)
         print(f"device {args.device}: trained {rounds} rounds")
 
