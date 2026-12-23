@@ -1,12 +1,16 @@
 """How the processes talk: an HTTP POST whose body is a JSON header followed by raw array bytes.
 
 Body layout: 4-byte big-endian header length, the UTF-8 JSON header, then the payload. The header
-names the payload's dtype, so model updates travel as float32 and feature statistics as float64.
-Only the standard library is used, so a fog node needs nothing beyond the project's requirements.
+names the payload's dtype, so model updates travel as float32, feature statistics as float64 and
+masked updates (secure aggregation) as uint64.
+
+With TLS (`use_tls`), endpoints serve HTTPS with a certificate from the federation's own authority,
+and every client in the process trusts only that authority (see security.py).
 """
 from __future__ import annotations
 
 import json
+import ssl
 import struct
 import threading
 import time
@@ -20,7 +24,33 @@ import numpy as np
 Message = tuple[dict, np.ndarray | None]
 Route = Callable[[dict, np.ndarray | None], Message]
 
-_DTYPES = {"float32": np.float32, "float64": np.float64}
+_DTYPES = {"float32": np.float32, "float64": np.float64, "uint64": np.uint64}
+_client_tls: ssl.SSLContext | None = None
+_server_tls: ssl.SSLContext | None = None
+
+
+def use_tls(ca: str, cert: str | None = None, key: str | None = None) -> None:
+    """Turn TLS on for this process: trust only `ca`, and serve with `cert` and `key` if given."""
+    global _client_tls, _server_tls
+    _client_tls = ssl.create_default_context(cafile=ca)
+    _client_tls.minimum_version = ssl.TLSVersion.TLSv1_2
+    if cert and key:
+        _server_tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        _server_tls.minimum_version = ssl.TLSVersion.TLSv1_2
+        _server_tls.load_cert_chain(cert, key)
+
+
+def tls_on() -> bool:
+    return _server_tls is not None
+
+
+def tls_state() -> tuple:
+    return _client_tls, _server_tls
+
+
+def restore_tls(state: tuple) -> None:
+    global _client_tls, _server_tls
+    _client_tls, _server_tls = state
 
 
 class WireError(Exception):
@@ -46,7 +76,7 @@ def encode(header: dict, payload: np.ndarray | None = None) -> bytes:
     body = b""
     if payload is not None:
         payload = np.ascontiguousarray(payload)
-        dtype = "float64" if payload.dtype == np.float64 else "float32"
+        dtype = {np.dtype(np.float64): "float64", np.dtype(np.uint64): "uint64"}.get(payload.dtype, "float32")
         header["_dtype"] = dtype
         body = payload.astype(_DTYPES[dtype], copy=False).tobytes()
     head = json.dumps(header, separators=(",", ":")).encode()
@@ -105,9 +135,21 @@ class Endpoint:
             def log_message(self, *args) -> None:
                 pass
 
-        self.httpd = ThreadingHTTPServer((host, port), Handler)
-        self.httpd.daemon_threads = True
-        self.url = f"http://{host}:{self.httpd.server_address[1]}"
+        tls = _server_tls
+
+        class Server(ThreadingHTTPServer):
+            daemon_threads = True
+
+            def finish_request(self, request, client_address) -> None:
+                if tls is not None:  # the handshake runs in the connection's own thread, not the accept loop
+                    try:
+                        request = tls.wrap_socket(request, server_side=True)
+                    except (ssl.SSLError, OSError):
+                        return  # not TLS, or a client that does not trust our authority
+                super().finish_request(request, client_address)
+
+        self.httpd = Server((host, port), Handler)
+        self.url = f"{'https' if tls else 'http'}://{host}:{self.httpd.server_address[1]}"
         self._thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
 
     def start(self) -> "Endpoint":
@@ -130,7 +172,7 @@ def post(url: str, path: str, header: dict, payload: np.ndarray | None = None, t
     while True:
         request = urllib.request.Request(url + path, data=data, method="POST", headers={"Content-Type": "application/octet-stream"})
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            with urllib.request.urlopen(request, timeout=timeout, context=_client_tls if url.startswith("https") else None) as response:
                 return decode(response.read())
         except urllib.error.HTTPError as exc:
             reply, _ = decode(exc.read())
