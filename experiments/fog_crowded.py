@@ -1,7 +1,8 @@
 """Fog nodes when attackers crowd onto one node, which fog_eval's seeds never produced.
 
 Attackers are placed by hand: two on fog node A (1, 2, 4), or all three on it (1, 2, 3). With only three
-devices on a node, two attackers control its median. Run `python -m experiments.fog_crowded`.
+devices on a node, two attackers control its median. "fog_cross" is the fix: each node gates against
+the median of all nodes' medians. Run `python -m experiments.fog_crowded`.
 """
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ from bcfl_ids.simulator import run_simulation
 ATTACKS = ("sign_flip", "label_flip", "targeted_evasion", "lie", "fang_trim", "adaptive_gate")
 PLACEMENTS = {"two on one node": [1, 2, 4], "three on one node": [1, 2, 3]}
 SEEDS = (1, 2, 3)
+DEFENCES = ("proposed", "fog", "fog_cross")
 METRICS = ("macro_f1", "macro_f1_merged", "attack_recall", "benign_recall", "worst_device_benign_recall")
 _clients = None
 
@@ -35,7 +37,7 @@ def _run(job: dict) -> dict:
 
 
 def main() -> None:
-    jobs = [{"attack": a, "placement": p, "defence": d, "seed": s} for a in ATTACKS for p in PLACEMENTS for d in ("proposed", "fog") for s in SEEDS]
+    jobs = [{"attack": a, "placement": p, "defence": d, "seed": s} for a in ATTACKS for p in PLACEMENTS for d in DEFENCES for s in SEEDS]
     rows = []
     with ProcessPoolExecutor(max_workers=4, initializer=_init) as pool:
         for future in as_completed([pool.submit(_run, j) for j in jobs]):
@@ -44,7 +46,7 @@ def main() -> None:
     cells = []
     for a in ATTACKS:
         for p in PLACEMENTS:
-            for d in ("proposed", "fog"):
+            for d in DEFENCES:
                 group = [r for r in rows if (r["attack"], r["placement"], r["defence"]) == (a, p, d)]
                 cell = {"attack": a, "placement": p, "defence": d, "macro_f1_by_seed": [r["macro_f1"] for r in sorted(group, key=lambda x: x["seed"])]}
                 for m in (*METRICS, "false_reject_rate", "attacker_reject_rate"):

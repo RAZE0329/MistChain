@@ -77,6 +77,23 @@ def test_fog_gate_compares_each_device_only_with_its_own_group():
     assert [v.cosine for v in fog[:3]] == [v.cosine for v in score_updates(updates[:3], 0.1, 2.0)]
 
 
+
+def test_cross_node_check_sees_a_node_taken_over_by_attackers():
+    """The same round as above: fog B's devices all point the other way. Against the median of the
+    nodes' medians they fail, while A's and C's devices still pass."""
+    torch.manual_seed(0)
+    base = torch.randn(50)
+    updates = torch.stack([base + 0.05 * torch.randn(50) for _ in range(9)])
+    updates[3:6] = -updates[3:6]
+    cross = gate_round(updates, list(C.DEVICE_IDS), C.DEFENCES["fog_cross"], 0.1, 2.0)
+    assert [v.passed for v in cross] == [True] * 3 + [False] * 3 + [True] * 3
+    # Two attackers among three: the node's own median is theirs, the cross-node median is not.
+    updates[5] = -updates[5]
+    fog = gate_round(updates, list(C.DEVICE_IDS), C.DEFENCES["fog"], 0.1, 2.0)
+    cross = gate_round(updates, list(C.DEVICE_IDS), C.DEFENCES["fog_cross"], 0.1, 2.0)
+    assert [v.passed for v in fog[3:6]] == [True, True, False]  # the honest device is the one turned away
+    assert [v.passed for v in cross[3:6]] == [False, False, True]
+
 def test_fog_records_name_the_node(clients, tmp_path):
     result, _, _ = run(clients, tmp_path, defence="fog")
     assert {r["client"]: r["fog"] for r in result["records"]} == C.FOG_OF

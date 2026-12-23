@@ -64,6 +64,7 @@ class Defence:
     reputation: bool = False  # keep clients on probation out of the aggregate
     robust_scaler: bool = False  # robust aggregation of the shared feature statistics
     fog: bool = False  # run the gate separately on each fog node's devices, not on all devices at once
+    cross_check: bool = False  # fog nodes gate against the median of all fog nodes' medians, not only their own
 
 
 DEFENCES = {
@@ -76,6 +77,7 @@ DEFENCES = {
     "gate_trim": Defence("gate_trim", agg="trimmed", gate=True),
     "proposed": Defence("proposed", agg="trimmed", gate=True, reputation=True, robust_scaler=True),
     "fog": Defence("fog", agg="trimmed", gate=True, reputation=True, robust_scaler=True, fog=True),
+    "fog_cross": Defence("fog_cross", agg="trimmed", gate=True, reputation=True, robust_scaler=True, fog=True, cross_check=True),
 }
 
 # Fog node -> the devices it serves. Each node gates its own devices and forwards what passes.
@@ -92,6 +94,7 @@ DEFENCE_LABELS = {
     "gate_trim": "Trust gate + trimmed mean",
     "proposed": "Proposed (full stack)",
     "fog": "Fog nodes + full stack",
+    "fog_cross": "Fog nodes + cross-node check",
 }
 
 ATTACK_INFO = {

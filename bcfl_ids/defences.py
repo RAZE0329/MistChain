@@ -40,14 +40,7 @@ def quality_score(cos: float, ratio: float, cos_min: float, ratio_max: float) ->
     return int(round((SCORE_PASS - 1) * (1.0 - miss))), False, "; ".join(reasons)
 
 
-def score_updates(updates: torch.Tensor, cos_min: float, ratio_max: float) -> list[GateVerdict]:
-    """Check each update's direction against the median update, and its size against the median size."""
-    median = updates.median(dim=0).values
-    norms = updates.norm(dim=1).clamp_min(1e-12)
-    cosines = (updates @ median) / (norms * median.norm().clamp_min(1e-12))
-    # Relative to the typical update size. Using the norm of the median vector instead lets
-    # colluding attackers shrink that vector, which makes honest updates look too large.
-    ratios = norms / norms.median().clamp_min(1e-12)
+def _verdicts(cosines: torch.Tensor, ratios: torch.Tensor, cos_min: float, ratio_max: float) -> list[GateVerdict]:
     verdicts = []
     for cos, ratio in zip(cosines.tolist(), ratios.tolist()):
         score, passed, reason = quality_score(cos, ratio, cos_min, ratio_max)
@@ -55,13 +48,79 @@ def score_updates(updates: torch.Tensor, cos_min: float, ratio_max: float) -> li
     return verdicts
 
 
-def gate_round(updates: torch.Tensor, devices: list[int], defence: Defence, cos_min: float, ratio_max: float) -> list[GateVerdict]:
+BROKEN = "the update has NaN or infinite values"
+
+
+def _finite_only(updates: torch.Tensor, score) -> list[GateVerdict] | None:
+    """If any update has NaN or infinite values, fail it on its own and score the rest without it.
+
+    One such update would otherwise turn the median, and so every other device's check, into NaN.
+    Returns None when every update is finite, so the usual path runs unchanged.
+    """
+    finite = torch.isfinite(updates).all(dim=1)
+    if bool(finite.all()):
+        return None
+    good = finite.nonzero().flatten().tolist()
+    scored = iter(score(updates[good]) if good else [])
+    return [next(scored) if ok else GateVerdict(0.0, 0.0, False, 0, BROKEN) for ok in finite.tolist()]
+
+
+def score_updates(updates: torch.Tensor, cos_min: float, ratio_max: float) -> list[GateVerdict]:
+    """Check each update's direction against the median update, and its size against the median size."""
+    broken = _finite_only(updates, lambda u: score_updates(u, cos_min, ratio_max))
+    if broken is not None:
+        return broken
+    median = updates.median(dim=0).values
+    norms = updates.norm(dim=1).clamp_min(1e-12)
+    cosines = (updates @ median) / (norms * median.norm().clamp_min(1e-12))
+    # Relative to the typical update size. Using the norm of the median vector instead lets
+    # colluding attackers shrink that vector, which makes honest updates look too large.
+    ratios = norms / norms.median().clamp_min(1e-12)
+    return _verdicts(cosines, ratios, cos_min, ratio_max)
+
+
+def group_reference(updates: torch.Tensor) -> tuple[torch.Tensor, float]:
+    """What one fog node shares for the cross-node check: its devices' median update and median size."""
+    finite = torch.isfinite(updates).all(dim=1)
+    if not bool(finite.all()):
+        updates = updates[finite] if bool(finite.any()) else torch.zeros_like(updates[:1])
+    return updates.median(dim=0).values, float(updates.norm(dim=1).median())
+
+
+def cross_reference(medians: list[torch.Tensor], sizes: list[float]) -> tuple[torch.Tensor, float]:
+    """The median of the fog nodes' medians, and of their median sizes.
+
+    A node whose devices are mostly attackers has a poisoned median, but it is one node out of several,
+    so it cannot move the median of the nodes' medians while most nodes have an honest majority.
+    """
+    return torch.stack(medians).median(dim=0).values, float(torch.tensor(sizes, dtype=torch.float64).median())
+
+
+def score_against(updates: torch.Tensor, reference: torch.Tensor, reference_size: float, cos_min: float, ratio_max: float) -> list[GateVerdict]:
+    """The same two checks as score_updates, against a reference agreed across fog nodes."""
+    broken = _finite_only(updates, lambda u: score_against(u, reference, reference_size, cos_min, ratio_max))
+    if broken is not None:
+        return broken
+    norms = updates.norm(dim=1).clamp_min(1e-12)
+    cosines = (updates @ reference) / (norms * reference.norm().clamp_min(1e-12))
+    ratios = norms / max(reference_size, 1e-12)
+    return _verdicts(cosines, ratios, cos_min, ratio_max)
+
+
+def gate_round(updates: torch.Tensor, devices: list[int], defence: Defence, cos_min: float, ratio_max: float, fog_of: dict[int, str] | None = None) -> list[GateVerdict]:
     """One round's verdicts, in device order. The simulator and the auditor both decide with this."""
     if defence.fog:
+        fog_of = fog_of or FOG_OF
+        groups = {fog: [i for i, d in enumerate(devices) if fog_of[d] == fog] for fog in sorted({fog_of[d] for d in devices})}
         verdicts: dict[int, GateVerdict] = {}
-        for fog in sorted({FOG_OF[d] for d in devices}):
-            members = [i for i, d in enumerate(devices) if FOG_OF[d] == fog]
-            verdicts.update(zip(members, score_updates(updates[members], cos_min, ratio_max)))
+        if defence.cross_check:
+            refs = [group_reference(updates[members]) for members in groups.values()]
+            reference, size = cross_reference([r[0] for r in refs], [r[1] for r in refs])
+            for members in groups.values():
+                verdicts.update(zip(members, score_against(updates[members], reference, size, cos_min, ratio_max)))
+        else:
+            for members in groups.values():
+                verdicts.update(zip(members, score_updates(updates[members], cos_min, ratio_max)))
         ordered = [verdicts[i] for i in range(len(devices))]
     else:
         ordered = score_updates(updates, cos_min, ratio_max)
