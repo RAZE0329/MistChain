@@ -85,7 +85,7 @@ To present it, follow [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md). It has the walkt
 7. **Explanation:** Integrated Gradients shows which traffic features drove each alert.
 8. **Download:** the final model can be downloaded with its scale and checked against its on-chain hash. The package holds no traffic data.
 
-Fog nodes are an optional defence, **Fog nodes + full stack**. Three nodes each gate their own three devices before the central trimmed mean.
+Fog nodes are an optional defence, **Fog nodes + full stack**. Three nodes each gate their own three devices before the central trimmed mean. **Fog nodes + cross-node check** (`fog_cross`) has each node gate against the median of all nodes' medians instead of its own, so attackers who crowd onto one node cannot take over its gate.
 
 ## Results
 
@@ -121,7 +121,7 @@ The full tables, method and limits are in [docs/RESULTS.md](docs/RESULTS.md).
 - The chain is a single local node, and the server is the only oracle. Records are tamper-evident, but the scoring is not decentralised.
 - Model updates reach the server unencrypted. There is no secure aggregation or differential privacy.
 - Runs repeat exactly only with the same thread count on the same kind of machine, so gaps of about 0.03 between defences are noise.
-- Fog nodes run in one process and are assumed honest. When attackers share a node, its gate stops catching them and can reject an honest device.
+- With **Fog nodes + full stack**, when attackers share a node, its gate stops catching them and can reject an honest device. The cross-node check fixes this while most fog nodes have an honest majority of devices.
 - Zero-knowledge verification is not implemented.
 
 ## What is in the repository
@@ -155,6 +155,7 @@ python -m experiments.explain_eval
 python -m experiments.build_demo        # deployed model and demo sample
 python -m experiments.fog_eval          # fog nodes against the central gate
 python -m experiments.fog_crowded       # fog nodes with attackers on one node
+python -m experiments.fog_poison        # every attack through networked fog nodes, crowded nodes and lying nodes
 python -m experiments.fog_scale         # server and fog load from 9 to 1,800 devices, as separate processes
 python -m experiments.write_results     # docs/RESULTS.md
 ```
@@ -171,6 +172,10 @@ python -m bcfl_ids.distributed.run local --rounds 3 --defence proposed          
 python -m bcfl_ids.distributed.run local --per-device 100 --fogs 10 --forward aggregate \
     --attack sign_flip --attack-share 0.1 --port 9100                                            # 900 devices behind 10 fog nodes
 python -m bcfl_ids.distributed.watch http://127.0.0.1:9100                                       # follow it live
+python -m bcfl_ids.distributed.run local --defence fog_cross --attack sign_flip --attacker-ids 4 5 6   # node B is all attackers
+python -m bcfl_ids.distributed.run local --defence fog_cross --attack minmax --attacker-ids 1 2        # a crafted attack
+python -m bcfl_ids.distributed.run local --defence fog_cross --attack sign_flip --attacker-ids 4 5 \
+    --bad-fogs B --fog-attack pass_all --store /tmp/mc-store                                     # node B lies
 ```
 
 **Each round:** a device fetches the global model from its fog node, trains on its own traffic and sends its update back. The fog node fetches the model from the server once for all its devices, gates its devices against their own median, and sends the server one batch with a verdict for every device. The server applies reputation and aggregation and writes every decision to the ledger. Updates the server does not receive are stored by the fog node, so the re-check can still fetch every update by its on-chain hash.
@@ -185,9 +190,33 @@ python -m bcfl_ids.distributed.watch http://127.0.0.1:9100                      
 
 **Load at scale:** `python -m experiments.fog_scale` runs the federation at growing sizes (9 to 1,800 devices by default) in three set-ups, central gate, fog nodes forwarding updates, and fog nodes aggregating, and writes the measured server and fog load per round, with straight-line fits, to `artifacts/results/fog_scale.json`. Fog nodes share processes (one per CPU by default) to save memory, but each keeps its own address and state.
 
+**Crowded fog nodes:** a node with three devices, two of them attackers, gates against a median the attackers control. Under **Fog nodes + full stack** it then passes them and can turn an honest device away. With `--defence fog_cross`, each node sends the server its devices' median update (and median size) before gating, and gets back the median across all nodes to gate against. One crowded node cannot move that median while most nodes have an honest majority. The server's timeline marks a node as `crowded` when its own median disagrees with the median across nodes. The cost is one model-sized vector each way per node per round, and the wait for the slowest node.
+
+**Lying fog nodes:** with `fog_cross`, the server does not take a fog node at its word. Each round it re-scores every update the node forwarded, and fetches a random sample of the updates it held back from the update store (`--spot-checks`, 3 per node by default) to re-score those too. In aggregate mode it also compares each node's combined update with the other nodes'. A node that fails loses reputation as a device does (start 70, +2, -10). A wrong verdict is replaced by the server's own in the record and on the ledger, and an aggregating node that fails or is on probation has its combined update left out. `--bad-fogs B --fog-attack pass_all` (passes everything) or `flip` (reverses what it sends) makes a node lie, to test this. The spot checks need `--store`.
+
+**Crafted attacks over the network:** Little Is Enough, Min-Max, Fang and the adaptive attack run here with the attackers' own channel (`bcfl_ids/distributed/collude.py`): each attacker trains honestly, shares its update with the other attackers only, and all send the update crafted from those. In the simulator they see every honest update, which is stronger than any real attacker, so the network numbers are the realistic case and the simulator's the worst case.
+
+**Poisoning, measured:** `python -m experiments.fog_poison` runs every attack over the network with attackers spread out, two on one node and three on one node, under both fog defences; then lying fog nodes; then 450 devices with all attackers on one of nine nodes. Results go to `artifacts/results/fog_poison.json`.
+
+Measured on the demo sample of N-BaIoT, 10 rounds, over the network. Each cell is the share of attacker updates that reached the model, then the share of honest updates turned away:
+
+| Attack | Two on one node: own gate | Two on one node: cross-node | Three on one node: own gate | Three on one node: cross-node |
+|---|---|---|---|---|
+| Sign flip | 67%, 17% | 0%, 0% | 100%, 0% | 0%, 0% |
+| Scaling | 67%, 15% | 0%, 0% | 100%, 0% | 0%, 0% |
+| Random weights | 67%, 17% | 0%, 0% | 100%, 0% | 0%, 0% |
+| Label flip | 73%, 15% | 20%, 0% | 100%, 0% | 13%, 0% |
+| Targeted evasion | 67%, 0% | 0%, 0% | 100%, 0% | 3%, 0% |
+| Min-Max (crafted) | 93%, 15% | 80%, 0% | 100%, 0% | 20%, 0% |
+| Fang (crafted) | 100%, 13% | 100%, 0% | 100%, 0% | 0%, 0% |
+| Adaptive (crafted) | 70%, 15% | 70%, 2% | 100%, 0% | 60%, 0% |
+| Little Is Enough (crafted) | 100%, 0% | 100%, 0% | 100%, 0% | 100%, 0% |
+
+With no attack, no honest update was turned away under either. Little Is Enough is built to sit inside the honest spread, so no gate sees it; the trimmed mean limits it, and macro F1 stayed within 0.01 of the no-attack run. With one attacker per node both defences behave about the same. A lying fog node B (passing everything, or reversing what it sends) failed the server's checks in all 10 rounds in both forwarding modes, its reputation fell to the floor, and no attacker update reached the model. With 450 devices and all 45 attackers on one of nine nodes (aggregating), the nodes' own gates let every attacker through (macro F1 0.45); the cross-node check kept all of them out with no honest device rejected (0.51), at the same round time. In aggregate mode the medians roughly double the server's inbound traffic (1.8 MB instead of 1.0 MB per round at 450 devices), which is still a fraction of a central gate's. These are demo-sample numbers; re-run on the full dataset for the paper.
+
 **On separate computers:** start `run server`, then `run fog` for each node, then `run device` for each device, with `--host` and `--port`. `python -m bcfl_ids.distributed.run --help` lists the options.
 
-**Limits:** crafted attacks (Little Is Enough, Min-Max, Fang, adaptive) need every honest update of the round, so they run only in the simulator. Updates travel unsigned and unencrypted over plain HTTP, and fog nodes are trusted. In aggregate mode the server trusts each fog node's combined update.
+**Limits:** updates travel unsigned and unencrypted over plain HTTP. Because devices do not sign their updates, a fog node that alters an update is caught, but the server cannot tell whether the node or the device altered it, so the device's record shows the failure too. The cross-node check needs more than half of the fog nodes to have an honest majority of devices. In aggregate mode, a node that lies only about devices the spot checks do not sample, and whose combined update stays close to the others', goes unnoticed that round. Fog reputation is kept by the server, not yet on the chain.
 
 ## Networked run with Flower
 
