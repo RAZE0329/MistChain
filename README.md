@@ -119,7 +119,7 @@ The full tables, method and limits are in [docs/RESULTS.md](docs/RESULTS.md).
 - Attack versus benign is easy on this dataset: a depth-3 decision tree reaches about 99.8%. Performance under attack is the meaningful result.
 - The results come from one dataset, captured in 2018. No physical device was tested.
 - The chain is a single local node, and the server is the only oracle. Records are tamper-evident, but the scoring is not decentralised.
-- Model updates reach the server unencrypted. There is no secure aggregation or differential privacy.
+- The demo and the simulator send nothing over a network. In the networked run, updates are always signed, and `--tls` and `--secure-agg` encrypt links and hide each fog node's update from the server. There is no differential privacy.
 - Runs repeat exactly only with the same thread count on the same kind of machine, so gaps of about 0.03 between defences are noise.
 - With **Fog nodes + full stack**, when attackers share a node, its gate stops catching them and can reject an honest device. The cross-node check fixes this while most fog nodes have an honest majority of devices.
 - Zero-knowledge verification is not implemented.
@@ -156,6 +156,7 @@ python -m experiments.build_demo        # deployed model and demo sample
 python -m experiments.fog_eval          # fog nodes against the central gate
 python -m experiments.fog_crowded       # fog nodes with attackers on one node
 python -m experiments.fog_poison        # every attack through networked fog nodes, crowded nodes and lying nodes
+python -m experiments.fog_secure        # cost of signing, TLS and secure aggregation
 python -m experiments.fog_scale         # server and fog load from 9 to 1,800 devices, as separate processes
 python -m experiments.write_results     # docs/RESULTS.md
 ```
@@ -176,6 +177,7 @@ python -m bcfl_ids.distributed.run local --defence fog_cross --attack sign_flip 
 python -m bcfl_ids.distributed.run local --defence fog_cross --attack minmax --attacker-ids 1 2        # a crafted attack
 python -m bcfl_ids.distributed.run local --defence fog_cross --attack sign_flip --attacker-ids 4 5 \
     --bad-fogs B --fog-attack pass_all --store /tmp/mc-store                                     # node B lies
+python -m bcfl_ids.distributed.run local --defence fog_cross --tls --forward aggregate --secure-agg     # encrypted and masked
 ```
 
 **Each round:** a device fetches the global model from its fog node, trains on its own traffic and sends its update back. The fog node fetches the model from the server once for all its devices, gates its devices against their own median, and sends the server one batch with a verdict for every device. The server applies reputation and aggregation and writes every decision to the ledger. Updates the server does not receive are stored by the fog node, so the re-check can still fetch every update by its on-chain hash.
@@ -214,9 +216,19 @@ Measured on the demo sample of N-BaIoT, 10 rounds, over the network. Each cell i
 
 With no attack, no honest update was turned away under either. Little Is Enough is built to sit inside the honest spread, so no gate sees it; the trimmed mean limits it, and macro F1 stayed within 0.01 of the no-attack run. With one attacker per node both defences behave about the same. A lying fog node B (passing everything, or reversing what it sends) failed the server's checks in all 10 rounds in both forwarding modes, its reputation fell to the floor, and no attacker update reached the model. With 450 devices and all 45 attackers on one of nine nodes (aggregating), the nodes' own gates let every attacker through (macro F1 0.45); the cross-node check kept all of them out with no honest device rejected (0.51), at the same round time. In aggregate mode the medians roughly double the server's inbound traffic (1.8 MB instead of 1.0 MB per round at 450 devices), which is still a fraction of a central gate's. These are demo-sample numbers; re-run on the full dataset for the paper.
 
+**Signed updates:** every device makes its own Ed25519 key, keeps the private half, and registers the public half with the server. It signs each update over (device, round, rows, SHA-256 of the update). The fog node checks the signature as the update arrives and rejects one that fails. The server checks it again. If an update the node called well signed fails at the server, the node changed it: the node fails the round, and the device keeps its standing. Nobody can send an update in another device's name. Signing and checking take well under a millisecond per update.
+
+**Encrypted links:** with `--tls`, every link is HTTPS. The federation has its own certificate authority, each computer has its own certificate from it, and every process trusts only that authority, so traffic cannot be read on the way and nobody outside can pose as the server or a fog node. For separate computers: `run certs --dir certs --hosts SERVER FOG_A ...` once, then give every computer `ca.pem` and only its own `<host>.pem` and `<host>.key`, and pass `--certs certs --me <host>`.
+
+**Secure aggregation:** with `--forward aggregate --secure-agg`, fog nodes mask their combined updates (Bonawitz et al., 2017). Each pair of nodes agrees a secret over X25519; one adds a mask made from it, the other subtracts the same mask, so the masks cancel when the server adds the shares up. The server learns the sum across nodes, not any one node's update. Values travel as fixed-point integers, so the masks cancel exactly, and the model matches the unmasked run to about 1e-5. A node on probation is left out of the next round's pairing.
+
+**Security, measured:** `python -m experiments.fog_secure` times signing, checking and masking, runs the same federations plain, with TLS, and with TLS and secure aggregation, and checks that a node that changes updates is caught. Results go to `artifacts/results/fog_secure.json`.
+
+On the demo sample, per update, hashing takes 0.1 ms, signing 0.05 ms and checking 0.2 ms; a signature adds 64 bytes. Masking costs a fog node 1.6 ms per round with 9 nodes (5.9 ms with 36). With 450 devices behind nine fog nodes (aggregating), TLS took a round from 0.92 s to 1.69 s and server CPU per round from 0.14 s to 0.16 s, mostly because every request opens a new connection and handshake. Secure aggregation added 0.86 MB of server inbound traffic per round (masked values travel as 8-byte integers instead of 4-byte floats), and its model differed from the plain one by at most 2e-5 in any weight; macro F1 was the same. A fog node that reversed its devices' updates was caught by the signatures in every round, its reputation fell from 70 to 20 in five rounds, and its honest device's reputation kept rising.
+
 **On separate computers:** start `run server`, then `run fog` for each node, then `run device` for each device, with `--host` and `--port`. `python -m bcfl_ids.distributed.run --help` lists the options.
 
-**Limits:** updates travel unsigned and unencrypted over plain HTTP. Because devices do not sign their updates, a fog node that alters an update is caught, but the server cannot tell whether the node or the device altered it, so the device's record shows the failure too. The cross-node check needs more than half of the fog nodes to have an honest majority of devices. In aggregate mode, a node that lies only about devices the spot checks do not sample, and whose combined update stays close to the others', goes unnoticed that round. Fog reputation is kept by the server, not yet on the chain.
+**Limits:** a device's key is registered the first time it contacts the server; in a deployment, keys should be provisioned ahead, for example on the chain. Fog nodes see their devices' updates in the clear, as they must to gate them. With secure aggregation, the server cannot compare fog nodes' combined updates or leave one out within the round, so a lying node is caught only by the signature and spot checks, and its share counts until its reputation drops. A fog node that drops out stops the round, because its masks would not cancel (Bonawitz et al. recover from that; this does not). The server relays the nodes' masking keys, so the masking protects against a curious server, not one that substitutes keys. The cross-node check needs more than half of the fog nodes to have an honest majority of devices. In aggregate mode, a node that lies only about devices the spot checks do not sample, and whose combined update stays close to the others', goes unnoticed that round. Fog reputation is kept by the server, not yet on the chain.
 
 ## Networked run with Flower
 
