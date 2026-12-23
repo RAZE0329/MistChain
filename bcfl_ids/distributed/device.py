@@ -6,6 +6,9 @@ the server, if it has none), trains one local epoch and sends its update back th
 attackers change their labels, statistics or update here, on the device, as a real one would. For a
 crafted attack they also talk to each other over their own channel (see collude.py).
 
+Each device signs every update with its own key (see security.py), so nobody on the way can change it
+unnoticed. The public key goes to the server with the device's statistics when it registers.
+
 A worker process can host many devices. Each still has its own data, its own model copy and its
 own network requests; sharing a process only saves starting a Python interpreter per device.
 """
@@ -21,7 +24,8 @@ from .. import attacks as atk
 from ..config import SimConfig
 from ..model import Detector
 from ..scaler import Scale, client_stats, poison_stats
-from ..simulator import ClientData, local_train
+from ..simulator import ClientData, local_train, weights_hash
+from .security import SigningKey
 from .wire import WireError, post
 
 # Attacks one device can carry out alone. Crafted attacks also need the attackers' channel.
@@ -43,12 +47,13 @@ class Device:
         self.y: torch.Tensor | None = None
         self.model = Detector()
         self.trained = 0
+        self.key = SigningKey()  # made here and never sent anywhere; only its public half is
 
     def register(self) -> None:
         stats = client_stats(np.asarray(self.client.x_train))
         if self.malicious and self.cfg.attack == "scaler_poison":
             stats = poison_stats(stats)
-        post(self.server_url, "/register", {"device": self.id, "n": stats.n}, np.concatenate([stats.s, stats.q]).astype(np.float64))
+        post(self.server_url, "/register", {"device": self.id, "n": stats.n, "key": self.key.public_hex()}, np.concatenate([stats.s, stats.q]).astype(np.float64))
 
     def fetch_scale(self) -> None:
         while True:
@@ -95,7 +100,9 @@ class Device:
                 if reply.get("ready"):
                     update = torch.from_numpy(payload.astype(np.float32))
                     break
-        post(self.report_url, "/update", {"device": self.id, "round": round_no, "n": len(self.y)}, update.numpy())
+        n = len(self.y)
+        signature = self.key.sign(self.id, round_no, n, weights_hash(update))
+        post(self.report_url, "/update", {"device": self.id, "round": round_no, "n": n, "signature": signature}, update.numpy())
         self.trained += 1
 
     def train_and_send(self, round_no: int, w: torch.Tensor) -> None:

@@ -11,6 +11,11 @@ It does three jobs for the server:
   ("updates") or one combined update ("aggregate"). Updates the server will not receive are put in
   the shared update store from here, so an auditor can still fetch every update by its hash.
 
+Every update arrives signed by its device. The node checks the signature on arrival (an update that
+fails is rejected, and the server can confirm that), and passes the signature on, so the server can
+tell whether anything changed the update after the device sent it. With secure aggregation, the node
+masks its combined update so that the server learns only the sum across nodes (see security.py).
+
 It is also the intrusion detector at the edge. As its devices' gateway it sees their traffic, so it
 classifies each record that reaches /traffic with the latest global model, as it arrives, and keeps
 live counts of flows, alerts and attack families.
@@ -29,6 +34,7 @@ from ..config import BENIGN, CLASSES, DEFENCES, SCORE_PASS
 from ..defences import GateVerdict, aggregate, group_reference, is_included, score_against, score_updates
 from ..model import Detector, load_flat
 from ..simulator import update_bytes, weights_hash
+from .security import MaskingKey, mask, verify
 from .wire import Endpoint, WireError, post, process_stats
 
 # A dishonest fog node, to test the server's checks on fog nodes. Nothing here is used unless asked for.
@@ -66,6 +72,11 @@ class FogNode:
         self._detect_with: tuple[int, np.ndarray] | None = None  # (model version, weights) for detection
         self._done: dict | None = None  # the server's word that the run is over
         self._scale: tuple[dict, np.ndarray] | None = None
+        self._device_keys: dict[int, str] | None = None  # the public keys its devices registered
+        self._mask_key = MaskingKey()
+        self._peer_keys: dict[str, str] | None = None  # every fog node's masking key, for secure aggregation
+        self.bad_signatures = 0
+        self.mask_seconds = 0.0
         self._lock = threading.Lock()
         self._fetch_lock = threading.Lock()
         self._send_lock = threading.Lock()
@@ -133,6 +144,7 @@ class FogNode:
             **self.endpoint.traffic(), "forwarded_bytes": self.forwarded_bytes, "fetched_bytes": self.fetched_bytes,
             "held_back": self.held_back, "rejected": self.rejected, "gate_seconds": round(self.gate_seconds, 6),
             "reference_seconds": round(self.reference_seconds, 6), "rounds": self.rounds_done,
+            "bad_signatures": self.bad_signatures, "mask_seconds": round(self.mask_seconds, 6),
             "detect": detect, **process_stats(),
         }
 
@@ -172,15 +184,30 @@ class FogNode:
             d["model_round"] = round_no
         return {"ok": True, "alerts": int((pred != BENIGN).sum()), "model_round": round_no}, None
 
+    def _keys(self) -> dict[int, str]:
+        """The public keys of this node's devices, from the server, once all have registered."""
+        if self._device_keys is None:
+            with self._fetch_lock:
+                while self._device_keys is None:
+                    reply, _ = self._fetch("/keys", {"fog": self.name})
+                    if reply.get("done"):
+                        raise WireError("the run ended before the devices registered")
+                    if reply.get("ready"):
+                        self._device_keys = {int(d): k for d, k in reply["keys"].items()}
+        return self._device_keys
+
     def _update(self, header: dict, payload: np.ndarray) -> tuple[dict, None]:
         device, round_no = int(header["device"]), int(header["round"])
         if device not in self.devices:
             raise WireError(f"fog node {self.name} does not serve device {device}")
+        update = torch.from_numpy(payload.astype(np.float32))
+        n = int(header["n"])
+        signed = verify(self._keys()[device], header.get("signature"), device, round_no, n, weights_hash(update))
         with self._lock:
             box = self.pending.setdefault(round_no, {})
             if device in box:
                 raise WireError(f"device {device} already sent an update for round {round_no}")
-            box[device] = {"n": int(header["n"]), "update": torch.from_numpy(payload.astype(np.float32))}
+            box[device] = {"n": n, "update": update, "signature": header.get("signature"), "signed": signed}
             ready = len(box) == len(self.devices)
             if ready:
                 del self.pending[round_no]
@@ -214,6 +241,9 @@ class FogNode:
         started = time.perf_counter()
         stack = torch.stack([box[d]["update"] for d in self.devices])
         announcement = self._round[0] if self._round and self._round[0].get("round") == round_no else {}
+        if not announcement:  # no device asked this node for the round (it asked elsewhere): ask the server
+            reply, _ = self._next_round({"after": round_no - 1}, None)
+            announcement = reply if reply.get("round") == round_no else {}
         if self.forward == "aggregate" and not announcement:
             raise WireError(f"fog node {self.name} has no announcement for round {round_no}")
         probation = set(announcement.get("probation", []))
@@ -229,6 +259,10 @@ class FogNode:
             verdicts = score_updates(stack, self.cos_min, self.ratio_max)
         if self.misbehave == "pass_all":
             verdicts = [v if v.passed else GateVerdict(v.cosine, v.norm_ratio, True, SCORE_PASS, "within limits") for v in verdicts]
+        for i, d in enumerate(self.devices):
+            if not box[d]["signed"]:  # not from the device it claims to be from, or changed on the way here
+                self.bad_signatures += 1
+                verdicts[i] = GateVerdict(verdicts[i].cosine, verdicts[i].norm_ratio, False, min(verdicts[i].score, SCORE_PASS - 1), "the update's signature does not verify")
 
         items, passing, included_rows = [], [], []
         for i, (d, v) in enumerate(zip(self.devices, verdicts)):
@@ -236,7 +270,8 @@ class FogNode:
             if flip and self.forward == "updates":
                 update = -3.0 * update
             self.rejected += not v.passed
-            item = {"device": d, "n": box[d]["n"], "verdict": v.to_dict(), "update_hash": weights_hash(update), "forwarded": False}
+            item = {"device": d, "n": box[d]["n"], "verdict": v.to_dict(), "update_hash": weights_hash(update), "forwarded": False,
+                    "signature": box[d]["signature"], "signature_ok": box[d]["signed"]}
             if self.forward == "updates":
                 item["forwarded"] = v.passed
                 if v.passed:
@@ -265,6 +300,9 @@ class FogNode:
                 payload = (-3.0 * combined if flip else combined).numpy()
                 weight = float(sizes.sum())
             header["weight"] = weight
+            if announcement.get("secure"):
+                payload = self._masked(round_no, announcement["peers"], payload, weight, stack.shape[1])
+                header["masked"] = payload is not None
         self.gate_seconds += time.perf_counter() - started
         self.rounds_done += 1
         self.forwarded_bytes += 0 if payload is None else payload.nbytes
@@ -274,6 +312,28 @@ class FogNode:
         if announcement and round_no >= int(announcement.get("rounds", 0)):
             # After the last round, fetch the trained model for detection, whatever the devices do.
             threading.Thread(target=self._fetch_final, args=(round_no,), daemon=True).start()
+
+    def _masked(self, round_no: int, peers: list[str], combined: np.ndarray | None, weight: float, size: int) -> np.ndarray | None:
+        """Secure aggregation: weight x combined update, plus this node's pairwise masks.
+
+        A node in the pairing sends its share even with nothing to add (all zeros), or the masks of
+        the others would not cancel. A node left out of the pairing sends nothing.
+        """
+        if self.name not in peers:
+            return None
+        started = time.perf_counter()
+        if self._peer_keys is None:
+            while True:
+                reply, _ = post(self.server_url, "/fog_keys", {"fog": self.name, "key": self._mask_key.public_hex()})
+                if reply.get("ready"):
+                    self._peer_keys = reply["keys"]
+                    break
+                if reply.get("done"):
+                    raise WireError("the run ended before the fog nodes exchanged keys")
+        values = np.zeros(size) if combined is None else weight * combined.astype(np.float64)
+        masked = mask(values, self.name, self._mask_key, {p: self._peer_keys[p] for p in peers}, round_no)
+        self.mask_seconds += time.perf_counter() - started
+        return masked
 
     def start(self) -> "FogNode":
         self.endpoint.start()
