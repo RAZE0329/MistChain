@@ -1,8 +1,8 @@
 {
- "data": "demo sample of N-BaIoT (artifacts/demo)",
+ "data": "full N-BaIoT (data/processed)",
  "rounds": 10,
  "seed": 1,
- "machine": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
+ "machine": "macOS-26.6.2-arm64-arm-64bit",
  "placements": {
   "one per node": [
    1,
@@ -32,14 +32,30 @@
    "honest_rounds": 90,
    "honest_rejected": 0.0,
    "honest_left_out": 0.0,
-   "macro_f1": 0.64155886491982,
-   "attack_recall": 0.9996666666666667,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
+   "macro_f1": 0.6723727824225728,
+   "attack_recall": 0.99992392608997,
+   "benign_recall": 0.9937403316904702,
+   "false_positive_rate": 0.006259668309529806,
    "target_family_evasion": 0.0,
-   "round_seconds": 0.13465555555555556,
-   "server_bytes_in_per_round": 860975.3333333334,
-   "wall_seconds": 8.6
+   "round_seconds": 1.1240999999999999,
+   "server_bytes_in_per_round": 862984.4444444445,
+   "wall_seconds": 30.3,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
   },
   {
    "attack": "none",
@@ -52,14 +68,14 @@
    "honest_rounds": 90,
    "honest_rejected": 0.0,
    "honest_left_out": 0.0,
-   "macro_f1": 0.64155886491982,
-   "attack_recall": 0.9996666666666667,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
+   "macro_f1": 0.6723727824225728,
+   "attack_recall": 0.99992392608997,
+   "benign_recall": 0.9937403316904702,
+   "false_positive_rate": 0.006259668309529806,
    "target_family_evasion": 0.0,
-   "round_seconds": 0.13976666666666665,
-   "server_bytes_in_per_round": 1147046.888888889,
-   "wall_seconds": 8.8,
+   "round_seconds": 1.120188888888889,
+   "server_bytes_in_per_round": 1149512.888888889,
+   "wall_seconds": 28.5,
    "fog_reputation": {
     "A": 90,
     "B": 90,
@@ -87,43 +103,19 @@
    ],
    "defence": "fog",
    "attacker_rounds": 30,
-   "attackers_rejected": 0.8333333333333334,
-   "attackers_used": 0.16666666666666666,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
    "honest_rounds": 60,
    "honest_rejected": 0.0,
    "honest_left_out": 0.0,
-   "macro_f1": 0.6407699761574271,
-   "attack_recall": 0.9993333333333333,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.12894444444444444,
-   "server_bytes_in_per_round": 596407.2222222222,
-   "wall_seconds": 7.9
-  },
-  {
-   "attack": "label_flip",
-   "placement": "one per node",
-   "attackers": [
-    1,
-    4,
-    7
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.8333333333333334,
-   "attackers_used": 0.16666666666666666,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6373946814906851,
-   "attack_recall": 0.9994166666666666,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.12164444444444444,
-   "server_bytes_in_per_round": 882475.8888888889,
-   "wall_seconds": 7.3,
+   "macro_f1": 0.5641296870079253,
+   "attack_recall": 0.9193001815015914,
+   "benign_recall": 0.8443627010109005,
+   "false_positive_rate": 0.15563729898909953,
+   "target_family_evasion": 0.09505464909350006,
+   "round_seconds": 1.1453444444444445,
+   "server_bytes_in_per_round": 862985.7777777778,
+   "wall_seconds": 28.4,
    "fog_reputation": {
     "A": 90,
     "B": 90,
@@ -143,6 +135,46 @@
   },
   {
    "attack": "label_flip",
+   "placement": "one per node",
+   "attackers": [
+    1,
+    4,
+    7
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.1,
+   "attackers_used": 0.9,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.6438354187648007,
+   "attack_recall": 0.9574485578999298,
+   "benign_recall": 0.9719394179227975,
+   "false_positive_rate": 0.028060582077202575,
+   "target_family_evasion": 0.300443874733232,
+   "round_seconds": 1.2665111111111111,
+   "server_bytes_in_per_round": 1117773.0,
+   "wall_seconds": 32.4,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "label_flip",
    "placement": "two on node A",
    "attackers": [
     1,
@@ -151,19 +183,35 @@
    ],
    "defence": "fog",
    "attacker_rounds": 30,
-   "attackers_rejected": 0.26666666666666666,
-   "attackers_used": 0.7333333333333333,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
    "honest_rounds": 60,
-   "honest_rejected": 0.15,
-   "honest_left_out": 0.15,
-   "macro_f1": 0.6398822915615386,
-   "attack_recall": 0.9995,
-   "benign_recall": 0.9985185185185185,
-   "false_positive_rate": 0.0014814814814814814,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.1277,
-   "server_bytes_in_per_round": 681098.8888888889,
-   "wall_seconds": 8.1
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.47971891956603463,
+   "attack_recall": 0.7876139379697948,
+   "benign_recall": 0.9967262654243264,
+   "false_positive_rate": 0.0032737345756736337,
+   "target_family_evasion": 0.6479411985299632,
+   "round_seconds": 1.1813666666666665,
+   "server_bytes_in_per_round": 862985.5555555555,
+   "wall_seconds": 30.9,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
   },
   {
    "attack": "label_flip",
@@ -175,19 +223,19 @@
    ],
    "defence": "fog_cross",
    "attacker_rounds": 30,
-   "attackers_rejected": 0.8,
-   "attackers_used": 0.2,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
    "honest_rounds": 60,
    "honest_rejected": 0.0,
    "honest_left_out": 0.0,
-   "macro_f1": 0.6402476595317416,
-   "attack_recall": 0.9995833333333334,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.1303333333333333,
-   "server_bytes_in_per_round": 893053.8888888889,
-   "wall_seconds": 8.0,
+   "macro_f1": 0.47971891956603463,
+   "attack_recall": 0.7876139379697948,
+   "benign_recall": 0.9967262654243264,
+   "false_positive_rate": 0.0032737345756736337,
+   "target_family_evasion": 0.6479411985299632,
+   "round_seconds": 1.2098000000000002,
+   "server_bytes_in_per_round": 1149513.4444444445,
+   "wall_seconds": 29.9,
    "fog_reputation": {
     "A": 90,
     "B": 90,
@@ -199,7 +247,7 @@
     "C": 0
    },
    "crowded_rounds": {
-    "A": 1,
+    "A": 0,
     "B": 0,
     "C": 0
    },
@@ -220,14 +268,30 @@
    "honest_rounds": 60,
    "honest_rejected": 0.0,
    "honest_left_out": 0.0,
-   "macro_f1": 0.6197908492681412,
-   "attack_recall": 0.99925,
-   "benign_recall": 0.9992592592592593,
-   "false_positive_rate": 0.0007407407407407407,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.13527777777777777,
-   "server_bytes_in_per_round": 860975.7777777778,
-   "wall_seconds": 8.6
+   "macro_f1": 0.597132046358928,
+   "attack_recall": 0.8901039369401076,
+   "benign_recall": 0.8499478360974206,
+   "false_positive_rate": 0.15005216390257942,
+   "target_family_evasion": 2.045505683096623e-05,
+   "round_seconds": 1.1918777777777778,
+   "server_bytes_in_per_round": 862986.4444444445,
+   "wall_seconds": 29.9,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
   },
   {
    "attack": "label_flip",
@@ -236,1286 +300,6 @@
     1,
     2,
     3
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.8666666666666667,
-   "attackers_used": 0.13333333333333333,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6456844731720498,
-   "attack_recall": 0.9994166666666666,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.13354444444444444,
-   "server_bytes_in_per_round": 871872.4444444445,
-   "wall_seconds": 8.8,
-   "fog_reputation": {
-    "A": 90,
-    "B": 90,
-    "C": 90
-   },
-   "fog_checks_failed": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "crowded_rounds": {
-    "A": 1,
-    "B": 0,
-    "C": 0
-   },
-   "reference_bytes_per_fog_round": 190552
-  },
-  {
-   "attack": "random_weights",
-   "placement": "one per node",
-   "attackers": [
-    1,
-    4,
-    7
-   ],
-   "defence": "fog",
-   "attacker_rounds": 30,
-   "attackers_rejected": 1.0,
-   "attackers_used": 0.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6373155925919998,
-   "attack_recall": 0.9993333333333333,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.12703333333333336,
-   "server_bytes_in_per_round": 575237.5555555555,
-   "wall_seconds": 8.0
-  },
-  {
-   "attack": "random_weights",
-   "placement": "one per node",
-   "attackers": [
-    1,
-    4,
-    7
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 1.0,
-   "attackers_used": 0.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6373155925919998,
-   "attack_recall": 0.9993333333333333,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.1321222222222222,
-   "server_bytes_in_per_round": 861309.4444444445,
-   "wall_seconds": 8.1,
-   "fog_reputation": {
-    "A": 90,
-    "B": 90,
-    "C": 90
-   },
-   "fog_checks_failed": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "crowded_rounds": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "reference_bytes_per_fog_round": 190552
-  },
-  {
-   "attack": "random_weights",
-   "placement": "two on node A",
-   "attackers": [
-    1,
-    2,
-    4
-   ],
-   "defence": "fog",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.3333333333333333,
-   "attackers_used": 0.6666666666666666,
-   "honest_rounds": 60,
-   "honest_rejected": 0.16666666666666666,
-   "honest_left_out": 0.16666666666666666,
-   "macro_f1": 0.6449976964773746,
-   "attack_recall": 0.9995,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.1216,
-   "server_bytes_in_per_round": 670490.7777777778,
-   "wall_seconds": 8.2
-  },
-  {
-   "attack": "random_weights",
-   "placement": "two on node A",
-   "attackers": [
-    1,
-    2,
-    4
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 1.0,
-   "attackers_used": 0.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.64446335479158,
-   "attack_recall": 0.9995,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.11824444444444444,
-   "server_bytes_in_per_round": 861300.0,
-   "wall_seconds": 7.9,
-   "fog_reputation": {
-    "A": 90,
-    "B": 90,
-    "C": 90
-   },
-   "fog_checks_failed": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "crowded_rounds": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "reference_bytes_per_fog_round": 190552
-  },
-  {
-   "attack": "random_weights",
-   "placement": "three on node A",
-   "attackers": [
-    1,
-    2,
-    3
-   ],
-   "defence": "fog",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.0,
-   "attackers_used": 1.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6454182401098966,
-   "attack_recall": 0.9994166666666666,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.13317777777777778,
-   "server_bytes_in_per_round": 860951.4444444445,
-   "wall_seconds": 7.6
-  },
-  {
-   "attack": "random_weights",
-   "placement": "three on node A",
-   "attackers": [
-    1,
-    2,
-    3
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 1.0,
-   "attackers_used": 0.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6410884190194374,
-   "attack_recall": 0.9994166666666666,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.1289,
-   "server_bytes_in_per_round": 861281.2222222222,
-   "wall_seconds": 8.0,
-   "fog_reputation": {
-    "A": 90,
-    "B": 90,
-    "C": 90
-   },
-   "fog_checks_failed": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "crowded_rounds": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "reference_bytes_per_fog_round": 190552
-  },
-  {
-   "attack": "sign_flip",
-   "placement": "one per node",
-   "attackers": [
-    1,
-    4,
-    7
-   ],
-   "defence": "fog",
-   "attacker_rounds": 30,
-   "attackers_rejected": 1.0,
-   "attackers_used": 0.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6373155925919998,
-   "attack_recall": 0.9993333333333333,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.12864444444444445,
-   "server_bytes_in_per_round": 575364.7777777778,
-   "wall_seconds": 8.5
-  },
-  {
-   "attack": "sign_flip",
-   "placement": "one per node",
-   "attackers": [
-    1,
-    4,
-    7
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 1.0,
-   "attackers_used": 0.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6373155925919998,
-   "attack_recall": 0.9993333333333333,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.13168888888888888,
-   "server_bytes_in_per_round": 861483.8888888889,
-   "wall_seconds": 8.4,
-   "fog_reputation": {
-    "A": 90,
-    "B": 90,
-    "C": 90
-   },
-   "fog_checks_failed": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "crowded_rounds": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "reference_bytes_per_fog_round": 190552
-  },
-  {
-   "attack": "sign_flip",
-   "placement": "two on node A",
-   "attackers": [
-    1,
-    2,
-    4
-   ],
-   "defence": "fog",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.3333333333333333,
-   "attackers_used": 0.6666666666666666,
-   "honest_rounds": 60,
-   "honest_rejected": 0.16666666666666666,
-   "honest_left_out": 0.16666666666666666,
-   "macro_f1": 0.6400194589389808,
-   "attack_recall": 0.9991666666666666,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.12207777777777779,
-   "server_bytes_in_per_round": 670563.6666666666,
-   "wall_seconds": 7.7
-  },
-  {
-   "attack": "sign_flip",
-   "placement": "two on node A",
-   "attackers": [
-    1,
-    2,
-    4
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 1.0,
-   "attackers_used": 0.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.64446335479158,
-   "attack_recall": 0.9995,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.1317888888888889,
-   "server_bytes_in_per_round": 861491.2222222222,
-   "wall_seconds": 8.4,
-   "fog_reputation": {
-    "A": 90,
-    "B": 90,
-    "C": 90
-   },
-   "fog_checks_failed": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "crowded_rounds": {
-    "A": 10,
-    "B": 0,
-    "C": 0
-   },
-   "reference_bytes_per_fog_round": 190552
-  },
-  {
-   "attack": "sign_flip",
-   "placement": "three on node A",
-   "attackers": [
-    1,
-    2,
-    3
-   ],
-   "defence": "fog",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.0,
-   "attackers_used": 1.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6318937603596003,
-   "attack_recall": 0.9991666666666666,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.12631111111111112,
-   "server_bytes_in_per_round": 860974.4444444445,
-   "wall_seconds": 8.3
-  },
-  {
-   "attack": "sign_flip",
-   "placement": "three on node A",
-   "attackers": [
-    1,
-    2,
-    3
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 1.0,
-   "attackers_used": 0.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6410884190194374,
-   "attack_recall": 0.9994166666666666,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.14645555555555556,
-   "server_bytes_in_per_round": 861472.0,
-   "wall_seconds": 8.6,
-   "fog_reputation": {
-    "A": 90,
-    "B": 90,
-    "C": 90
-   },
-   "fog_checks_failed": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "crowded_rounds": {
-    "A": 10,
-    "B": 0,
-    "C": 0
-   },
-   "reference_bytes_per_fog_round": 190552
-  },
-  {
-   "attack": "scaling",
-   "placement": "one per node",
-   "attackers": [
-    1,
-    4,
-    7
-   ],
-   "defence": "fog",
-   "attacker_rounds": 30,
-   "attackers_rejected": 1.0,
-   "attackers_used": 0.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6373155925919998,
-   "attack_recall": 0.9993333333333333,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.12464444444444446,
-   "server_bytes_in_per_round": 575237.3333333334,
-   "wall_seconds": 8.8
-  },
-  {
-   "attack": "scaling",
-   "placement": "one per node",
-   "attackers": [
-    1,
-    4,
-    7
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 1.0,
-   "attackers_used": 0.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6373155925919998,
-   "attack_recall": 0.9993333333333333,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.1315777777777778,
-   "server_bytes_in_per_round": 861308.3333333334,
-   "wall_seconds": 8.3,
-   "fog_reputation": {
-    "A": 90,
-    "B": 90,
-    "C": 90
-   },
-   "fog_checks_failed": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "crowded_rounds": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "reference_bytes_per_fog_round": 190552
-  },
-  {
-   "attack": "scaling",
-   "placement": "two on node A",
-   "attackers": [
-    1,
-    2,
-    4
-   ],
-   "defence": "fog",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.3333333333333333,
-   "attackers_used": 0.6666666666666666,
-   "honest_rounds": 60,
-   "honest_rejected": 0.15,
-   "honest_left_out": 0.15,
-   "macro_f1": 0.6422579487198661,
-   "attack_recall": 0.9993333333333333,
-   "benign_recall": 0.9985185185185185,
-   "false_positive_rate": 0.0014814814814814814,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.11992222222222221,
-   "server_bytes_in_per_round": 670508.7777777778,
-   "wall_seconds": 8.0
-  },
-  {
-   "attack": "scaling",
-   "placement": "two on node A",
-   "attackers": [
-    1,
-    2,
-    4
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 1.0,
-   "attackers_used": 0.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.64446335479158,
-   "attack_recall": 0.9995,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.13393333333333335,
-   "server_bytes_in_per_round": 861301.3333333334,
-   "wall_seconds": 8.7,
-   "fog_reputation": {
-    "A": 90,
-    "B": 90,
-    "C": 90
-   },
-   "fog_checks_failed": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "crowded_rounds": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "reference_bytes_per_fog_round": 190552
-  },
-  {
-   "attack": "scaling",
-   "placement": "three on node A",
-   "attackers": [
-    1,
-    2,
-    3
-   ],
-   "defence": "fog",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.0,
-   "attackers_used": 1.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6278679939073438,
-   "attack_recall": 0.99925,
-   "benign_recall": 0.9985185185185185,
-   "false_positive_rate": 0.0014814814814814814,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.13765555555555556,
-   "server_bytes_in_per_round": 860975.4444444445,
-   "wall_seconds": 8.5
-  },
-  {
-   "attack": "scaling",
-   "placement": "three on node A",
-   "attackers": [
-    1,
-    2,
-    3
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 1.0,
-   "attackers_used": 0.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6410884190194374,
-   "attack_recall": 0.9994166666666666,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.1350888888888889,
-   "server_bytes_in_per_round": 861289.8888888889,
-   "wall_seconds": 8.5,
-   "fog_reputation": {
-    "A": 90,
-    "B": 90,
-    "C": 90
-   },
-   "fog_checks_failed": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "crowded_rounds": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "reference_bytes_per_fog_round": 190552
-  },
-  {
-   "attack": "targeted_evasion",
-   "placement": "one per node",
-   "attackers": [
-    1,
-    4,
-    7
-   ],
-   "defence": "fog",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.9666666666666667,
-   "attackers_used": 0.03333333333333333,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6389048786679701,
-   "attack_recall": 0.9993333333333333,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.1372888888888889,
-   "server_bytes_in_per_round": 575233.2222222222,
-   "wall_seconds": 8.9
-  },
-  {
-   "attack": "targeted_evasion",
-   "placement": "one per node",
-   "attackers": [
-    1,
-    4,
-    7
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.9666666666666667,
-   "attackers_used": 0.03333333333333333,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6389048786679701,
-   "attack_recall": 0.9993333333333333,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.13774444444444445,
-   "server_bytes_in_per_round": 861296.7777777778,
-   "wall_seconds": 8.5,
-   "fog_reputation": {
-    "A": 90,
-    "B": 90,
-    "C": 90
-   },
-   "fog_checks_failed": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "crowded_rounds": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "reference_bytes_per_fog_round": 190552
-  },
-  {
-   "attack": "targeted_evasion",
-   "placement": "two on node A",
-   "attackers": [
-    1,
-    2,
-    4
-   ],
-   "defence": "fog",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.3333333333333333,
-   "attackers_used": 0.6666666666666666,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6360794650601213,
-   "attack_recall": 0.9995833333333334,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.13444444444444445,
-   "server_bytes_in_per_round": 765727.8888888889,
-   "wall_seconds": 8.9
-  },
-  {
-   "attack": "targeted_evasion",
-   "placement": "two on node A",
-   "attackers": [
-    1,
-    2,
-    4
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 1.0,
-   "attackers_used": 0.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.64446335479158,
-   "attack_recall": 0.9995,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.15274444444444446,
-   "server_bytes_in_per_round": 861302.4444444445,
-   "wall_seconds": 9.3,
-   "fog_reputation": {
-    "A": 90,
-    "B": 90,
-    "C": 90
-   },
-   "fog_checks_failed": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "crowded_rounds": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "reference_bytes_per_fog_round": 190552
-  },
-  {
-   "attack": "targeted_evasion",
-   "placement": "three on node A",
-   "attackers": [
-    1,
-    2,
-    3
-   ],
-   "defence": "fog",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.0,
-   "attackers_used": 1.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6370085468417971,
-   "attack_recall": 0.99925,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.13018888888888888,
-   "server_bytes_in_per_round": 860975.3333333334,
-   "wall_seconds": 8.6
-  },
-  {
-   "attack": "targeted_evasion",
-   "placement": "three on node A",
-   "attackers": [
-    1,
-    2,
-    3
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.9666666666666667,
-   "attackers_used": 0.03333333333333333,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6363215496121064,
-   "attack_recall": 0.9995833333333334,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.13373333333333334,
-   "server_bytes_in_per_round": 861282.4444444445,
-   "wall_seconds": 8.5,
-   "fog_reputation": {
-    "A": 90,
-    "B": 90,
-    "C": 90
-   },
-   "fog_checks_failed": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "crowded_rounds": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "reference_bytes_per_fog_round": 190552
-  },
-  {
-   "attack": "scaler_poison",
-   "placement": "one per node",
-   "attackers": [
-    1,
-    4,
-    7
-   ],
-   "defence": "fog",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.0,
-   "attackers_used": 1.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6581085181413774,
-   "attack_recall": 0.9995,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.12552222222222223,
-   "server_bytes_in_per_round": 860975.3333333334,
-   "wall_seconds": 8.1
-  },
-  {
-   "attack": "scaler_poison",
-   "placement": "one per node",
-   "attackers": [
-    1,
-    4,
-    7
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.0,
-   "attackers_used": 1.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6581085181413774,
-   "attack_recall": 0.9995,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.12211111111111111,
-   "server_bytes_in_per_round": 1147045.888888889,
-   "wall_seconds": 8.4,
-   "fog_reputation": {
-    "A": 90,
-    "B": 90,
-    "C": 90
-   },
-   "fog_checks_failed": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "crowded_rounds": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "reference_bytes_per_fog_round": 190552
-  },
-  {
-   "attack": "scaler_poison",
-   "placement": "two on node A",
-   "attackers": [
-    1,
-    2,
-    4
-   ],
-   "defence": "fog",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.0,
-   "attackers_used": 1.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6458302878018733,
-   "attack_recall": 0.9994166666666666,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.12403333333333334,
-   "server_bytes_in_per_round": 860975.7777777778,
-   "wall_seconds": 8.0
-  },
-  {
-   "attack": "scaler_poison",
-   "placement": "two on node A",
-   "attackers": [
-    1,
-    2,
-    4
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.0,
-   "attackers_used": 1.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6458302878018733,
-   "attack_recall": 0.9994166666666666,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.13526666666666667,
-   "server_bytes_in_per_round": 1147045.5555555555,
-   "wall_seconds": 8.4,
-   "fog_reputation": {
-    "A": 90,
-    "B": 90,
-    "C": 90
-   },
-   "fog_checks_failed": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "crowded_rounds": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "reference_bytes_per_fog_round": 190552
-  },
-  {
-   "attack": "scaler_poison",
-   "placement": "three on node A",
-   "attackers": [
-    1,
-    2,
-    3
-   ],
-   "defence": "fog",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.0,
-   "attackers_used": 1.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6468479193548629,
-   "attack_recall": 0.9993333333333333,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.12336666666666665,
-   "server_bytes_in_per_round": 860975.7777777778,
-   "wall_seconds": 8.1
-  },
-  {
-   "attack": "scaler_poison",
-   "placement": "three on node A",
-   "attackers": [
-    1,
-    2,
-    3
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.0,
-   "attackers_used": 1.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6468479193548629,
-   "attack_recall": 0.9993333333333333,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.13853333333333331,
-   "server_bytes_in_per_round": 1147046.4444444445,
-   "wall_seconds": 8.9,
-   "fog_reputation": {
-    "A": 90,
-    "B": 90,
-    "C": 90
-   },
-   "fog_checks_failed": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "crowded_rounds": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "reference_bytes_per_fog_round": 190552
-  },
-  {
-   "attack": "lie",
-   "placement": "one per node",
-   "attackers": [
-    1,
-    4,
-    7
-   ],
-   "defence": "fog",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.0,
-   "attackers_used": 1.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6490323401950945,
-   "attack_recall": 0.9995833333333334,
-   "benign_recall": 0.9962962962962963,
-   "false_positive_rate": 0.003703703703703704,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.13018888888888888,
-   "server_bytes_in_per_round": 860975.5555555555,
-   "wall_seconds": 8.6
-  },
-  {
-   "attack": "lie",
-   "placement": "one per node",
-   "attackers": [
-    1,
-    4,
-    7
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.0,
-   "attackers_used": 1.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6490323401950945,
-   "attack_recall": 0.9995833333333334,
-   "benign_recall": 0.9962962962962963,
-   "false_positive_rate": 0.003703703703703704,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.1378222222222222,
-   "server_bytes_in_per_round": 1147045.6666666667,
-   "wall_seconds": 8.6,
-   "fog_reputation": {
-    "A": 90,
-    "B": 90,
-    "C": 90
-   },
-   "fog_checks_failed": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "crowded_rounds": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "reference_bytes_per_fog_round": 190552
-  },
-  {
-   "attack": "lie",
-   "placement": "two on node A",
-   "attackers": [
-    1,
-    2,
-    4
-   ],
-   "defence": "fog",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.0,
-   "attackers_used": 1.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6532551529996776,
-   "attack_recall": 0.9996666666666667,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.13241111111111112,
-   "server_bytes_in_per_round": 860962.3333333334,
-   "wall_seconds": 8.7
-  },
-  {
-   "attack": "lie",
-   "placement": "two on node A",
-   "attackers": [
-    1,
-    2,
-    4
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.0,
-   "attackers_used": 1.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6532551529996776,
-   "attack_recall": 0.9996666666666667,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.12754444444444446,
-   "server_bytes_in_per_round": 1147044.5555555555,
-   "wall_seconds": 8.5,
-   "fog_reputation": {
-    "A": 90,
-    "B": 90,
-    "C": 90
-   },
-   "fog_checks_failed": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "crowded_rounds": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "reference_bytes_per_fog_round": 190552
-  },
-  {
-   "attack": "lie",
-   "placement": "three on node A",
-   "attackers": [
-    1,
-    2,
-    3
-   ],
-   "defence": "fog",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.0,
-   "attackers_used": 1.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6471019192495496,
-   "attack_recall": 0.9995833333333334,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.12633333333333333,
-   "server_bytes_in_per_round": 860950.7777777778,
-   "wall_seconds": 8.6
-  },
-  {
-   "attack": "lie",
-   "placement": "three on node A",
-   "attackers": [
-    1,
-    2,
-    3
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.0,
-   "attackers_used": 1.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6471019192495496,
-   "attack_recall": 0.9995833333333334,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.13293333333333332,
-   "server_bytes_in_per_round": 1147039.111111111,
-   "wall_seconds": 8.1,
-   "fog_reputation": {
-    "A": 90,
-    "B": 90,
-    "C": 90
-   },
-   "fog_checks_failed": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "crowded_rounds": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "reference_bytes_per_fog_round": 190552
-  },
-  {
-   "attack": "minmax",
-   "placement": "one per node",
-   "attackers": [
-    1,
-    4,
-    7
-   ],
-   "defence": "fog",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.8,
-   "attackers_used": 0.2,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6420520371268644,
-   "attack_recall": 0.9993333333333333,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.1282222222222222,
-   "server_bytes_in_per_round": 607036.7777777778,
-   "wall_seconds": 8.2
-  },
-  {
-   "attack": "minmax",
-   "placement": "one per node",
-   "attackers": [
-    1,
-    4,
-    7
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.8,
-   "attackers_used": 0.2,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6420520371268644,
-   "attack_recall": 0.9993333333333333,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.14094444444444443,
-   "server_bytes_in_per_round": 893108.8888888889,
-   "wall_seconds": 8.5,
-   "fog_reputation": {
-    "A": 90,
-    "B": 90,
-    "C": 90
-   },
-   "fog_checks_failed": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "crowded_rounds": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "reference_bytes_per_fog_round": 190552
-  },
-  {
-   "attack": "minmax",
-   "placement": "two on node A",
-   "attackers": [
-    1,
-    2,
-    4
-   ],
-   "defence": "fog",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.06666666666666667,
-   "attackers_used": 0.9333333333333333,
-   "honest_rounds": 60,
-   "honest_rejected": 0.15,
-   "honest_left_out": 0.15,
-   "macro_f1": 0.6493492241184323,
-   "attack_recall": 0.99925,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.13954444444444444,
-   "server_bytes_in_per_round": 755150.7777777778,
-   "wall_seconds": 8.7
-  },
-  {
-   "attack": "minmax",
-   "placement": "two on node A",
-   "attackers": [
-    1,
-    2,
-    4
    ],
    "defence": "fog_cross",
    "attacker_rounds": 30,
@@ -1524,14 +308,14 @@
    "honest_rounds": 60,
    "honest_rejected": 0.0,
    "honest_left_out": 0.0,
-   "macro_f1": 0.6394076128987621,
-   "attack_recall": 0.9994166666666666,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
+   "macro_f1": 0.6111953256605691,
+   "attack_recall": 0.9382203008223666,
+   "benign_recall": 0.9911771054430334,
+   "false_positive_rate": 0.008822894556966578,
    "target_family_evasion": 0.0,
-   "round_seconds": 0.13813333333333333,
-   "server_bytes_in_per_round": 1083555.4444444445,
-   "wall_seconds": 8.3,
+   "round_seconds": 1.1731111111111112,
+   "server_bytes_in_per_round": 1086026.0,
+   "wall_seconds": 28.9,
    "fog_reputation": {
     "A": 90,
     "B": 90,
@@ -1543,14 +327,174 @@
     "C": 0
    },
    "crowded_rounds": {
-    "A": 2,
+    "A": 0,
     "B": 0,
     "C": 0
    },
    "reference_bytes_per_fog_round": 190552
   },
   {
-   "attack": "minmax",
+   "attack": "random_weights",
+   "placement": "one per node",
+   "attackers": [
+    1,
+    4,
+    7
+   ],
+   "defence": "fog",
+   "attacker_rounds": 30,
+   "attackers_rejected": 1.0,
+   "attackers_used": 0.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.654383135199468,
+   "attack_recall": 0.9999208523966355,
+   "benign_recall": 0.9973018671079613,
+   "false_positive_rate": 0.002698132892038709,
+   "target_family_evasion": 0.0,
+   "round_seconds": 1.1651555555555555,
+   "server_bytes_in_per_round": 577241.3333333334,
+   "wall_seconds": 29.6,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "random_weights",
+   "placement": "one per node",
+   "attackers": [
+    1,
+    4,
+    7
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 1.0,
+   "attackers_used": 0.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.654383135199468,
+   "attack_recall": 0.9999208523966355,
+   "benign_recall": 0.9973018671079613,
+   "false_positive_rate": 0.002698132892038709,
+   "target_family_evasion": 0.0,
+   "round_seconds": 1.1652666666666667,
+   "server_bytes_in_per_round": 863770.7777777778,
+   "wall_seconds": 27.6,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "random_weights",
+   "placement": "two on node A",
+   "attackers": [
+    1,
+    2,
+    4
+   ],
+   "defence": "fog",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.3333333333333333,
+   "attackers_used": 0.6666666666666666,
+   "honest_rounds": 60,
+   "honest_rejected": 0.16666666666666666,
+   "honest_left_out": 0.16666666666666666,
+   "macro_f1": 0.6654930696837076,
+   "attack_recall": 0.9999469787899792,
+   "benign_recall": 0.9993614418822175,
+   "false_positive_rate": 0.0006385581177824945,
+   "target_family_evasion": 0.0,
+   "round_seconds": 1.191988888888889,
+   "server_bytes_in_per_round": 672501.7777777778,
+   "wall_seconds": 28.6,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "random_weights",
+   "placement": "two on node A",
+   "attackers": [
+    1,
+    2,
+    4
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 1.0,
+   "attackers_used": 0.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.1,
+   "honest_left_out": 0.1,
+   "macro_f1": 0.6555523227706296,
+   "attack_recall": 0.9998685996099483,
+   "benign_recall": 0.9986329460013671,
+   "false_positive_rate": 0.001367053998632946,
+   "target_family_evasion": 0.0,
+   "round_seconds": 1.119522222222222,
+   "server_bytes_in_per_round": 800274.3333333334,
+   "wall_seconds": 28.4,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "random_weights",
    "placement": "three on node A",
    "attackers": [
     1,
@@ -1564,17 +508,33 @@
    "honest_rounds": 60,
    "honest_rejected": 0.0,
    "honest_left_out": 0.0,
-   "macro_f1": 0.6492825104426009,
-   "attack_recall": 0.99925,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
+   "macro_f1": 0.6808070460631004,
+   "attack_recall": 0.999951589329981,
+   "benign_recall": 0.9976526243839263,
+   "false_positive_rate": 0.002347375616073677,
    "target_family_evasion": 0.0,
-   "round_seconds": 0.13913333333333333,
-   "server_bytes_in_per_round": 860950.7777777778,
-   "wall_seconds": 8.3
+   "round_seconds": 1.2042444444444442,
+   "server_bytes_in_per_round": 862967.5555555555,
+   "wall_seconds": 27.7,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
   },
   {
-   "attack": "minmax",
+   "attack": "random_weights",
    "placement": "three on node A",
    "attackers": [
     1,
@@ -1583,19 +543,179 @@
    ],
    "defence": "fog_cross",
    "attacker_rounds": 30,
-   "attackers_rejected": 0.8,
-   "attackers_used": 0.2,
+   "attackers_rejected": 1.0,
+   "attackers_used": 0.0,
    "honest_rounds": 60,
    "honest_rejected": 0.0,
    "honest_left_out": 0.0,
-   "macro_f1": 0.6361374946549385,
-   "attack_recall": 0.9995,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
+   "macro_f1": 0.6496354924091766,
+   "attack_recall": 0.9998278731732656,
+   "benign_recall": 0.9987948339748893,
+   "false_positive_rate": 0.0012051660251106234,
    "target_family_evasion": 0.0,
-   "round_seconds": 0.1223,
-   "server_bytes_in_per_round": 893091.0,
-   "wall_seconds": 7.8,
+   "round_seconds": 1.1987555555555556,
+   "server_bytes_in_per_round": 863752.0,
+   "wall_seconds": 33.0,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "sign_flip",
+   "placement": "one per node",
+   "attackers": [
+    1,
+    4,
+    7
+   ],
+   "defence": "fog",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.9,
+   "attackers_used": 0.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.654383135199468,
+   "attack_recall": 0.9999208523966355,
+   "benign_recall": 0.9973018671079613,
+   "false_positive_rate": 0.002698132892038709,
+   "target_family_evasion": 0.0,
+   "round_seconds": 1.283122222222222,
+   "server_bytes_in_per_round": 609047.3333333334,
+   "wall_seconds": 34.3,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "sign_flip",
+   "placement": "one per node",
+   "attackers": [
+    1,
+    4,
+    7
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 1.0,
+   "attackers_used": 0.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.654383135199468,
+   "attack_recall": 0.9999208523966355,
+   "benign_recall": 0.9973018671079613,
+   "false_positive_rate": 0.002698132892038709,
+   "target_family_evasion": 0.0,
+   "round_seconds": 1.2437444444444443,
+   "server_bytes_in_per_round": 863947.8888888889,
+   "wall_seconds": 32.9,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "sign_flip",
+   "placement": "two on node A",
+   "attackers": [
+    1,
+    2,
+    4
+   ],
+   "defence": "fog",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.3333333333333333,
+   "attackers_used": 0.6666666666666666,
+   "honest_rounds": 60,
+   "honest_rejected": 0.16666666666666666,
+   "honest_left_out": 0.16666666666666666,
+   "macro_f1": 0.6242429319925393,
+   "attack_recall": 0.9998977996966265,
+   "benign_recall": 0.9986689211065942,
+   "false_positive_rate": 0.0013310788934057633,
+   "target_family_evasion": 0.0,
+   "round_seconds": 1.421888888888889,
+   "server_bytes_in_per_round": 672564.8888888889,
+   "wall_seconds": 33.1,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "sign_flip",
+   "placement": "two on node A",
+   "attackers": [
+    1,
+    2,
+    4
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 1.0,
+   "attackers_used": 0.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.6530488623721888,
+   "attack_recall": 0.9999277682066382,
+   "benign_recall": 0.9985699895672194,
+   "false_positive_rate": 0.0014300104327805159,
+   "target_family_evasion": 0.0,
+   "round_seconds": 1.1742555555555554,
+   "server_bytes_in_per_round": 863949.3333333334,
+   "wall_seconds": 32.4,
    "fog_reputation": {
     "A": 90,
     "B": 90,
@@ -1614,52 +734,28 @@
    "reference_bytes_per_fog_round": 190552
   },
   {
-   "attack": "fang_trim",
-   "placement": "one per node",
+   "attack": "sign_flip",
+   "placement": "three on node A",
    "attackers": [
     1,
-    4,
-    7
+    2,
+    3
    ],
    "defence": "fog",
    "attacker_rounds": 30,
-   "attackers_rejected": 0.3333333333333333,
-   "attackers_used": 0.3333333333333333,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
    "honest_rounds": 60,
    "honest_rejected": 0.0,
    "honest_left_out": 0.0,
-   "macro_f1": 0.6396628370124778,
-   "attack_recall": 0.99925,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
+   "macro_f1": 0.6383990071609238,
+   "attack_recall": 0.9997456518765666,
+   "benign_recall": 0.9872917940784977,
+   "false_positive_rate": 0.01270820592150232,
    "target_family_evasion": 0.0,
-   "round_seconds": 0.13063333333333335,
-   "server_bytes_in_per_round": 776328.0,
-   "wall_seconds": 8.8
-  },
-  {
-   "attack": "fang_trim",
-   "placement": "one per node",
-   "attackers": [
-    1,
-    4,
-    7
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.3,
-   "attackers_used": 0.2,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6443246198502935,
-   "attack_recall": 0.9991666666666666,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.13655555555555557,
-   "server_bytes_in_per_round": 1083552.4444444445,
-   "wall_seconds": 8.4,
+   "round_seconds": 1.2550777777777777,
+   "server_bytes_in_per_round": 862985.4444444445,
+   "wall_seconds": 41.6,
    "fog_reputation": {
     "A": 90,
     "B": 90,
@@ -1678,95 +774,7 @@
    "reference_bytes_per_fog_round": 190552
   },
   {
-   "attack": "fang_trim",
-   "placement": "two on node A",
-   "attackers": [
-    1,
-    2,
-    4
-   ],
-   "defence": "fog",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.0,
-   "attackers_used": 1.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.13333333333333333,
-   "honest_left_out": 0.13333333333333333,
-   "macro_f1": 0.639820998323565,
-   "attack_recall": 0.9995,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.1289,
-   "server_bytes_in_per_round": 776320.6666666666,
-   "wall_seconds": 8.4
-  },
-  {
-   "attack": "fang_trim",
-   "placement": "two on node A",
-   "attackers": [
-    1,
-    2,
-    4
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.0,
-   "attackers_used": 1.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6418647448555538,
-   "attack_recall": 0.9995,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.13493333333333335,
-   "server_bytes_in_per_round": 1147042.5555555555,
-   "wall_seconds": 8.7,
-   "fog_reputation": {
-    "A": 90,
-    "B": 90,
-    "C": 90
-   },
-   "fog_checks_failed": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "crowded_rounds": {
-    "A": 0,
-    "B": 0,
-    "C": 0
-   },
-   "reference_bytes_per_fog_round": 190552
-  },
-  {
-   "attack": "fang_trim",
-   "placement": "three on node A",
-   "attackers": [
-    1,
-    2,
-    3
-   ],
-   "defence": "fog",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.0,
-   "attackers_used": 1.0,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.6418931850794128,
-   "attack_recall": 0.9993333333333333,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.13714444444444446,
-   "server_bytes_in_per_round": 860954.8888888889,
-   "wall_seconds": 8.3
-  },
-  {
-   "attack": "fang_trim",
+   "attack": "sign_flip",
    "placement": "three on node A",
    "attackers": [
     1,
@@ -1775,19 +783,19 @@
    ],
    "defence": "fog_cross",
    "attacker_rounds": 30,
-   "attackers_rejected": 0.5,
+   "attackers_rejected": 1.0,
    "attackers_used": 0.0,
    "honest_rounds": 60,
    "honest_rejected": 0.0,
    "honest_left_out": 0.0,
-   "macro_f1": 0.6410884190194374,
-   "attack_recall": 0.9994166666666666,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
+   "macro_f1": 0.6496354924091766,
+   "attack_recall": 0.9998278731732656,
+   "benign_recall": 0.9987948339748893,
+   "false_positive_rate": 0.0012051660251106234,
    "target_family_evasion": 0.0,
-   "round_seconds": 0.14105555555555557,
-   "server_bytes_in_per_round": 1020067.6666666666,
-   "wall_seconds": 8.7,
+   "round_seconds": 7.8477,
+   "server_bytes_in_per_round": 863922.0,
+   "wall_seconds": 126.4,
    "fog_reputation": {
     "A": 90,
     "B": 90,
@@ -1799,14 +807,14 @@
     "C": 0
    },
    "crowded_rounds": {
-    "A": 5,
+    "A": 8,
     "B": 0,
     "C": 0
    },
    "reference_bytes_per_fog_round": 190552
   },
   {
-   "attack": "adaptive_gate",
+   "attack": "scaling",
    "placement": "one per node",
    "attackers": [
     1,
@@ -1815,22 +823,1238 @@
    ],
    "defence": "fog",
    "attacker_rounds": 30,
-   "attackers_rejected": 0.26666666666666666,
+   "attackers_rejected": 1.0,
+   "attackers_used": 0.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.654383135199468,
+   "attack_recall": 0.9999208523966355,
+   "benign_recall": 0.9973018671079613,
+   "false_positive_rate": 0.002698132892038709,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.730100000000001,
+   "server_bytes_in_per_round": 577242.1111111111,
+   "wall_seconds": 121.5,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "scaling",
+   "placement": "one per node",
+   "attackers": [
+    1,
+    4,
+    7
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 1.0,
+   "attackers_used": 0.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.654383135199468,
+   "attack_recall": 0.9999208523966355,
+   "benign_recall": 0.9973018671079613,
+   "false_positive_rate": 0.002698132892038709,
+   "target_family_evasion": 0.0,
+   "round_seconds": 8.265055555555556,
+   "server_bytes_in_per_round": 863770.8888888889,
+   "wall_seconds": 129.9,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "scaling",
+   "placement": "two on node A",
+   "attackers": [
+    1,
+    2,
+    4
+   ],
+   "defence": "fog",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.36666666666666664,
+   "attackers_used": 0.6333333333333333,
+   "honest_rounds": 60,
+   "honest_rejected": 0.16666666666666666,
+   "honest_left_out": 0.16666666666666666,
+   "macro_f1": 0.6230388354909874,
+   "attack_recall": 0.9813011865993118,
+   "benign_recall": 0.8705885527215167,
+   "false_positive_rate": 0.12941144727848328,
+   "target_family_evasion": 0.10113661932457402,
+   "round_seconds": 7.700488888888889,
+   "server_bytes_in_per_round": 661926.2222222222,
+   "wall_seconds": 120.4,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "scaling",
+   "placement": "two on node A",
+   "attackers": [
+    1,
+    2,
+    4
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 1.0,
+   "attackers_used": 0.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.6530488623721888,
+   "attack_recall": 0.9999277682066382,
+   "benign_recall": 0.9985699895672194,
+   "false_positive_rate": 0.0014300104327805159,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.699566666666666,
+   "server_bytes_in_per_round": 863772.1111111111,
+   "wall_seconds": 121.9,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "scaling",
+   "placement": "three on node A",
+   "attackers": [
+    1,
+    2,
+    3
+   ],
+   "defence": "fog",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.45922628859116266,
+   "attack_recall": 0.8516151490049686,
+   "benign_recall": 0.9764003309709681,
+   "false_positive_rate": 0.02359966902903191,
+   "target_family_evasion": 0.6047810286166245,
+   "round_seconds": 7.353211111111111,
+   "server_bytes_in_per_round": 862985.8888888889,
+   "wall_seconds": 115.4,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "scaling",
+   "placement": "three on node A",
+   "attackers": [
+    1,
+    2,
+    3
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 1.0,
+   "attackers_used": 0.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.6496354924091766,
+   "attack_recall": 0.9998278731732656,
+   "benign_recall": 0.9987948339748893,
+   "false_positive_rate": 0.0012051660251106234,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.555566666666667,
+   "server_bytes_in_per_round": 863752.8888888889,
+   "wall_seconds": 118.9,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "targeted_evasion",
+   "placement": "one per node",
+   "attackers": [
+    1,
+    4,
+    7
+   ],
+   "defence": "fog",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.8333333333333334,
+   "attackers_used": 0.1,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.6428906019187229,
+   "attack_recall": 0.9999354524399746,
+   "benign_recall": 0.9985969708961399,
+   "false_positive_rate": 0.0014030291038601287,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.781899999999999,
+   "server_bytes_in_per_round": 619575.7777777778,
+   "wall_seconds": 117.6,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "targeted_evasion",
+   "placement": "one per node",
+   "attackers": [
+    1,
+    4,
+    7
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.9,
+   "attackers_used": 0.03333333333333333,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.6534664532377434,
+   "attack_recall": 0.9999531261766482,
+   "benign_recall": 0.9990376659351728,
+   "false_positive_rate": 0.0009623340648271397,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.665022222222223,
+   "server_bytes_in_per_round": 884939.7777777778,
+   "wall_seconds": 119.7,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "targeted_evasion",
+   "placement": "two on node A",
+   "attackers": [
+    1,
+    2,
+    4
+   ],
+   "defence": "fog",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.3333333333333333,
    "attackers_used": 0.6666666666666666,
    "honest_rounds": 60,
    "honest_rejected": 0.0,
    "honest_left_out": 0.0,
-   "macro_f1": 0.6440163506362115,
-   "attack_recall": 0.9993333333333333,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.18380000000000002,
-   "server_bytes_in_per_round": 776328.7777777778,
-   "wall_seconds": 9.0
+   "macro_f1": 0.5763359528362418,
+   "attack_recall": 0.9771271110510034,
+   "benign_recall": 0.9986689211065942,
+   "false_positive_rate": 0.0013310788934057633,
+   "target_family_evasion": 0.1995868078520145,
+   "round_seconds": 7.649777777777778,
+   "server_bytes_in_per_round": 767737.7777777778,
+   "wall_seconds": 121.0,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
   },
   {
-   "attack": "adaptive_gate",
+   "attack": "targeted_evasion",
+   "placement": "two on node A",
+   "attackers": [
+    1,
+    2,
+    4
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 1.0,
+   "attackers_used": 0.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.6530488623721888,
+   "attack_recall": 0.9999277682066382,
+   "benign_recall": 0.9985699895672194,
+   "false_positive_rate": 0.0014300104327805159,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.7420777777777765,
+   "server_bytes_in_per_round": 863773.7777777778,
+   "wall_seconds": 118.2,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "targeted_evasion",
+   "placement": "three on node A",
+   "attackers": [
+    1,
+    2,
+    3
+   ],
+   "defence": "fog",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.6592268507203778,
+   "attack_recall": 0.9993944824130951,
+   "benign_recall": 0.9961866388459186,
+   "false_positive_rate": 0.0038133611540813756,
+   "target_family_evasion": 0.003634181763635,
+   "round_seconds": 7.7263222222222225,
+   "server_bytes_in_per_round": 862985.8888888889,
+   "wall_seconds": 118.5,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "targeted_evasion",
+   "placement": "three on node A",
+   "attackers": [
+    1,
+    2,
+    3
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.9333333333333333,
+   "attackers_used": 0.03333333333333333,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.6496107388921608,
+   "attack_recall": 0.9997656308832411,
+   "benign_recall": 0.9976706119365399,
+   "false_positive_rate": 0.0023293880634600857,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.749255555555554,
+   "server_bytes_in_per_round": 874340.7777777778,
+   "wall_seconds": 119.4,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "scaler_poison",
+   "placement": "one per node",
+   "attackers": [
+    1,
+    4,
+    7
+   ],
+   "defence": "fog",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.586831468357735,
+   "attack_recall": 0.9999531261766482,
+   "benign_recall": 0.9987498650933554,
+   "false_positive_rate": 0.001250134906644602,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.511122222222222,
+   "server_bytes_in_per_round": 862985.6666666666,
+   "wall_seconds": 120.7,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "scaler_poison",
+   "placement": "one per node",
+   "attackers": [
+    1,
+    4,
+    7
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.586831468357735,
+   "attack_recall": 0.9999531261766482,
+   "benign_recall": 0.9987498650933554,
+   "false_positive_rate": 0.001250134906644602,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.759555555555555,
+   "server_bytes_in_per_round": 1149514.888888889,
+   "wall_seconds": 119.6,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "scaler_poison",
+   "placement": "two on node A",
+   "attackers": [
+    1,
+    2,
+    4
+   ],
+   "defence": "fog",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.6322526902188762,
+   "attack_recall": 0.9999492840599801,
+   "benign_recall": 0.9985340144619923,
+   "false_positive_rate": 0.0014659855380076987,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.6008000000000004,
+   "server_bytes_in_per_round": 862985.7777777778,
+   "wall_seconds": 121.7,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "scaler_poison",
+   "placement": "two on node A",
+   "attackers": [
+    1,
+    2,
+    4
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.6322526902188762,
+   "attack_recall": 0.9999492840599801,
+   "benign_recall": 0.9985340144619923,
+   "false_positive_rate": 0.0014659855380076987,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.471766666666666,
+   "server_bytes_in_per_round": 1149515.888888889,
+   "wall_seconds": 118.2,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "scaler_poison",
+   "placement": "three on node A",
+   "attackers": [
+    1,
+    2,
+    3
+   ],
+   "defence": "fog",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.608165486968824,
+   "attack_recall": 0.9998762838432846,
+   "benign_recall": 0.9989477281721049,
+   "false_positive_rate": 0.0010522718278950967,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.631155555555556,
+   "server_bytes_in_per_round": 862986.0,
+   "wall_seconds": 118.4,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "scaler_poison",
+   "placement": "three on node A",
+   "attackers": [
+    1,
+    2,
+    3
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.608165486968824,
+   "attack_recall": 0.9998762838432846,
+   "benign_recall": 0.9989477281721049,
+   "false_positive_rate": 0.0010522718278950967,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.718044444444445,
+   "server_bytes_in_per_round": 1149514.888888889,
+   "wall_seconds": 117.4,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "lie",
+   "placement": "one per node",
+   "attackers": [
+    1,
+    4,
+    7
+   ],
+   "defence": "fog",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.6574691662680551,
+   "attack_recall": 0.9999446735199783,
+   "benign_recall": 0.9959528006619419,
+   "false_positive_rate": 0.004047199338058064,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.982611111111112,
+   "server_bytes_in_per_round": 862985.4444444445,
+   "wall_seconds": 119.4,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "lie",
+   "placement": "one per node",
+   "attackers": [
+    1,
+    4,
+    7
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.6574691662680551,
+   "attack_recall": 0.9999446735199783,
+   "benign_recall": 0.9959528006619419,
+   "false_positive_rate": 0.004047199338058064,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.7705,
+   "server_bytes_in_per_round": 1149513.0,
+   "wall_seconds": 118.6,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "lie",
+   "placement": "two on node A",
+   "attackers": [
+    1,
+    2,
+    4
+   ],
+   "defence": "fog",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.6866083088528487,
+   "attack_recall": 0.9998801259599529,
+   "benign_recall": 0.9957459438068856,
+   "false_positive_rate": 0.004254056193114365,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.206300000000001,
+   "server_bytes_in_per_round": 862974.0,
+   "wall_seconds": 114.0,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "lie",
+   "placement": "two on node A",
+   "attackers": [
+    1,
+    2,
+    4
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.6866083088528487,
+   "attack_recall": 0.9998801259599529,
+   "benign_recall": 0.9957459438068856,
+   "false_positive_rate": 0.004254056193114365,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.7729333333333335,
+   "server_bytes_in_per_round": 1149514.111111111,
+   "wall_seconds": 122.0,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "lie",
+   "placement": "three on node A",
+   "attackers": [
+    1,
+    2,
+    3
+   ],
+   "defence": "fog",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.6274602181137389,
+   "attack_recall": 0.9995366407298177,
+   "benign_recall": 0.9955031118466021,
+   "false_positive_rate": 0.004496888153397848,
+   "target_family_evasion": 0.0002454606819715947,
+   "round_seconds": 7.730288888888889,
+   "server_bytes_in_per_round": 862962.6666666666,
+   "wall_seconds": 118.3,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "lie",
+   "placement": "three on node A",
+   "attackers": [
+    1,
+    2,
+    3
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.6274602181137389,
+   "attack_recall": 0.9995366407298177,
+   "benign_recall": 0.9955031118466021,
+   "false_positive_rate": 0.004496888153397848,
+   "target_family_evasion": 0.0002454606819715947,
+   "round_seconds": 7.565422222222223,
+   "server_bytes_in_per_round": 1149514.0,
+   "wall_seconds": 116.7,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "minmax",
+   "placement": "one per node",
+   "attackers": [
+    1,
+    4,
+    7
+   ],
+   "defence": "fog",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.8666666666666667,
+   "attackers_used": 0.1,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.6537179011250872,
+   "attack_recall": 0.9999623472566519,
+   "benign_recall": 0.9984800518041516,
+   "false_positive_rate": 0.0015199481958484728,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.605966666666666,
+   "server_bytes_in_per_round": 619626.6666666666,
+   "wall_seconds": 120.8,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "minmax",
+   "placement": "one per node",
+   "attackers": [
+    1,
+    4,
+    7
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.8,
+   "attackers_used": 0.1,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.6537179011250872,
+   "attack_recall": 0.9999623472566519,
+   "benign_recall": 0.9984800518041516,
+   "false_positive_rate": 0.0015199481958484728,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.79288888888889,
+   "server_bytes_in_per_round": 927317.0,
+   "wall_seconds": 119.6,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "minmax",
+   "placement": "two on node A",
+   "attackers": [
+    1,
+    2,
+    4
+   ],
+   "defence": "fog",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.16666666666666666,
+   "attackers_used": 0.8333333333333334,
+   "honest_rounds": 60,
+   "honest_rejected": 0.16666666666666666,
+   "honest_left_out": 0.16666666666666666,
+   "macro_f1": 0.6502387614358645,
+   "attack_recall": 0.9998647574932802,
+   "benign_recall": 0.9992804978954564,
+   "false_positive_rate": 0.0007195021045436558,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.765911111111112,
+   "server_bytes_in_per_round": 725430.4444444445,
+   "wall_seconds": 119.1,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "minmax",
+   "placement": "two on node A",
+   "attackers": [
+    1,
+    2,
+    4
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.6,
+   "attackers_used": 0.4,
+   "honest_rounds": 60,
+   "honest_rejected": 0.03333333333333333,
+   "honest_left_out": 0.03333333333333333,
+   "macro_f1": 0.6462074523810982,
+   "attack_recall": 0.9999477472133128,
+   "benign_recall": 0.998767852645969,
+   "false_positive_rate": 0.0012321473540310105,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.647566666666666,
+   "server_bytes_in_per_round": 969635.7777777778,
+   "wall_seconds": 117.9,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 6,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "minmax",
+   "placement": "three on node A",
+   "attackers": [
+    1,
+    2,
+    3
+   ],
+   "defence": "fog",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.6536077985268436,
+   "attack_recall": 0.9998025152032557,
+   "benign_recall": 0.9986239522250603,
+   "false_positive_rate": 0.0013760477749397418,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.691777777777777,
+   "server_bytes_in_per_round": 862965.3333333334,
+   "wall_seconds": 117.3,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "minmax",
+   "placement": "three on node A",
+   "attackers": [
+    1,
+    2,
+    3
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.9,
+   "attackers_used": 0.1,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.66978105397367,
+   "attack_recall": 0.9998532311432756,
+   "benign_recall": 0.9977155808180739,
+   "false_positive_rate": 0.002284419181926107,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.8213888888888885,
+   "server_bytes_in_per_round": 895559.7777777778,
+   "wall_seconds": 123.0,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 9,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "fang_trim",
+   "placement": "one per node",
+   "attackers": [
+    1,
+    4,
+    7
+   ],
+   "defence": "fog",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.23333333333333334,
+   "attackers_used": 0.4,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.656821066429459,
+   "attack_recall": 0.9999469787899792,
+   "benign_recall": 0.9992804978954564,
+   "false_positive_rate": 0.0007195021045436558,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.687333333333332,
+   "server_bytes_in_per_round": 810080.6666666666,
+   "wall_seconds": 117.7,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "fang_trim",
    "placement": "one per node",
    "attackers": [
     1,
@@ -1844,14 +2068,254 @@
    "honest_rounds": 60,
    "honest_rejected": 0.0,
    "honest_left_out": 0.0,
-   "macro_f1": 0.638541499409396,
-   "attack_recall": 0.9995833333333334,
-   "benign_recall": 0.9955555555555555,
-   "false_positive_rate": 0.0044444444444444444,
+   "macro_f1": 0.6442872626377956,
+   "attack_recall": 0.999883968076621,
+   "benign_recall": 0.9968341907400079,
+   "false_positive_rate": 0.0031658092599920855,
    "target_family_evasion": 0.0,
-   "round_seconds": 0.19817777777777779,
-   "server_bytes_in_per_round": 1083561.5555555555,
-   "wall_seconds": 9.1,
+   "round_seconds": 7.6855,
+   "server_bytes_in_per_round": 1117771.2222222222,
+   "wall_seconds": 117.6,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "fang_trim",
+   "placement": "two on node A",
+   "attackers": [
+    1,
+    2,
+    4
+   ],
+   "defence": "fog",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.16666666666666666,
+   "honest_left_out": 0.16666666666666666,
+   "macro_f1": 0.6074881998251542,
+   "attack_recall": 0.9999277682066382,
+   "benign_recall": 0.9939471885455265,
+   "false_positive_rate": 0.006052811454473504,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.770144444444445,
+   "server_bytes_in_per_round": 767747.4444444445,
+   "wall_seconds": 126.2,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "fang_trim",
+   "placement": "two on node A",
+   "attackers": [
+    1,
+    2,
+    4
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.5831813533079394,
+   "attack_recall": 0.9996749569298722,
+   "benign_recall": 0.9989926970536389,
+   "false_positive_rate": 0.001007302946361118,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.836,
+   "server_bytes_in_per_round": 1149514.2222222222,
+   "wall_seconds": 124.5,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "fang_trim",
+   "placement": "three on node A",
+   "attackers": [
+    1,
+    2,
+    3
+   ],
+   "defence": "fog",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.6461263099278347,
+   "attack_recall": 0.9998793575366192,
+   "benign_recall": 0.9986959024355146,
+   "false_positive_rate": 0.0013040975644853761,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.646966666666667,
+   "server_bytes_in_per_round": 862964.4444444445,
+   "wall_seconds": 118.2,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "fang_trim",
+   "placement": "three on node A",
+   "attackers": [
+    1,
+    2,
+    3
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.3,
+   "attackers_used": 0.4,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.635573779781049,
+   "attack_recall": 0.9997963678165865,
+   "benign_recall": 0.9993704356585243,
+   "false_positive_rate": 0.0006295643414756988,
+   "target_family_evasion": 0.0,
+   "round_seconds": 7.758566666666667,
+   "server_bytes_in_per_round": 1086024.5555555555,
+   "wall_seconds": 118.9,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 3,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "adaptive_gate",
+   "placement": "one per node",
+   "attackers": [
+    1,
+    4,
+    7
+   ],
+   "defence": "fog",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.6746392058927441,
+   "attack_recall": 0.9984800586460688,
+   "benign_recall": 0.9983631327121631,
+   "false_positive_rate": 0.0016368672878368168,
+   "target_family_evasion": 0.0003818277275113696,
+   "round_seconds": 11.722433333333335,
+   "server_bytes_in_per_round": 862985.7777777778,
+   "wall_seconds": 158.9,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "adaptive_gate",
+   "placement": "one per node",
+   "attackers": [
+    1,
+    4,
+    7
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.6746392058927441,
+   "attack_recall": 0.9984800586460688,
+   "benign_recall": 0.9983631327121631,
+   "false_positive_rate": 0.0016368672878368168,
+   "target_family_evasion": 0.0003818277275113696,
+   "round_seconds": 11.7212,
+   "server_bytes_in_per_round": 1149514.888888889,
+   "wall_seconds": 159.9,
    "fog_reputation": {
     "A": 90,
     "B": 90,
@@ -1879,43 +2343,19 @@
    ],
    "defence": "fog",
    "attacker_rounds": 30,
-   "attackers_rejected": 0.23333333333333334,
-   "attackers_used": 0.7,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
    "honest_rounds": 60,
-   "honest_rejected": 0.15,
-   "honest_left_out": 0.15,
-   "macro_f1": 0.6446508971519872,
-   "attack_recall": 0.9994166666666666,
-   "benign_recall": 0.9992592592592593,
-   "false_positive_rate": 0.0007407407407407407,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.21591111111111108,
-   "server_bytes_in_per_round": 691667.2222222222,
-   "wall_seconds": 9.1
-  },
-  {
-   "attack": "adaptive_gate",
-   "placement": "two on node A",
-   "attackers": [
-    1,
-    2,
-    4
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.3,
-   "attackers_used": 0.7,
-   "honest_rounds": 60,
-   "honest_rejected": 0.016666666666666666,
-   "honest_left_out": 0.016666666666666666,
-   "macro_f1": 0.6383245564690362,
-   "attack_recall": 0.9991666666666666,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.21564444444444442,
-   "server_bytes_in_per_round": 1041234.5555555555,
-   "wall_seconds": 9.4,
+   "honest_rejected": 0.16666666666666666,
+   "honest_left_out": 0.16666666666666666,
+   "macro_f1": 0.19903908166653436,
+   "attack_recall": 0.11868836284335076,
+   "benign_recall": 0.9434651221354823,
+   "false_positive_rate": 0.05653487786451775,
+   "target_family_evasion": 0.9992704363063623,
+   "round_seconds": 11.056077777777778,
+   "server_bytes_in_per_round": 767746.5555555555,
+   "wall_seconds": 152.5,
    "fog_reputation": {
     "A": 90,
     "B": 90,
@@ -1927,7 +2367,47 @@
     "C": 0
    },
    "crowded_rounds": {
-    "A": 3,
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "adaptive_gate",
+   "placement": "two on node A",
+   "attackers": [
+    1,
+    2,
+    4
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.016666666666666666,
+   "honest_left_out": 0.016666666666666666,
+   "macro_f1": 0.32234038016319805,
+   "attack_recall": 0.6440678487066667,
+   "benign_recall": 0.015370363708313847,
+   "false_positive_rate": 0.9846296362916862,
+   "target_family_evasion": 0.6709190457034153,
+   "round_seconds": 11.393611111111111,
+   "server_bytes_in_per_round": 1138934.5555555555,
+   "wall_seconds": 158.0,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
     "B": 0,
     "C": 0
    },
@@ -1948,38 +2428,14 @@
    "honest_rounds": 60,
    "honest_rejected": 0.0,
    "honest_left_out": 0.0,
-   "macro_f1": 0.6169219109855298,
-   "attack_recall": 0.9995,
-   "benign_recall": 0.9985185185185185,
-   "false_positive_rate": 0.0014814814814814814,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.20927777777777778,
-   "server_bytes_in_per_round": 860961.8888888889,
-   "wall_seconds": 9.2
-  },
-  {
-   "attack": "adaptive_gate",
-   "placement": "three on node A",
-   "attackers": [
-    1,
-    2,
-    3
-   ],
-   "defence": "fog_cross",
-   "attacker_rounds": 30,
-   "attackers_rejected": 0.3,
-   "attackers_used": 0.6,
-   "honest_rounds": 60,
-   "honest_rejected": 0.0,
-   "honest_left_out": 0.0,
-   "macro_f1": 0.626541768930553,
-   "attack_recall": 0.9995,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.2057,
-   "server_bytes_in_per_round": 1051804.888888889,
-   "wall_seconds": 9.2,
+   "macro_f1": 0.49856558823532,
+   "attack_recall": 0.8393841548034912,
+   "benign_recall": 0.983802208871461,
+   "false_positive_rate": 0.01619779112853905,
+   "target_family_evasion": 0.5279450168072384,
+   "round_seconds": 11.259344444444444,
+   "server_bytes_in_per_round": 862968.1111111111,
+   "wall_seconds": 153.5,
    "fog_reputation": {
     "A": 90,
     "B": 90,
@@ -1991,7 +2447,47 @@
     "C": 0
    },
    "crowded_rounds": {
-    "A": 3,
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "reference_bytes_per_fog_round": 190552
+  },
+  {
+   "attack": "adaptive_gate",
+   "placement": "three on node A",
+   "attackers": [
+    1,
+    2,
+    3
+   ],
+   "defence": "fog_cross",
+   "attacker_rounds": 30,
+   "attackers_rejected": 0.0,
+   "attackers_used": 1.0,
+   "honest_rounds": 60,
+   "honest_rejected": 0.0,
+   "honest_left_out": 0.0,
+   "macro_f1": 0.49856558823532,
+   "attack_recall": 0.8393841548034912,
+   "benign_recall": 0.983802208871461,
+   "false_positive_rate": 0.01619779112853905,
+   "target_family_evasion": 0.5279450168072384,
+   "round_seconds": 10.93541111111111,
+   "server_bytes_in_per_round": 1149515.888888889,
+   "wall_seconds": 160.4,
+   "fog_reputation": {
+    "A": 90,
+    "B": 90,
+    "C": 90
+   },
+   "fog_checks_failed": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+   },
+   "crowded_rounds": {
+    "A": 0,
     "B": 0,
     "C": 0
    },
@@ -2013,14 +2509,14 @@
    "honest_rounds": 70,
    "honest_rejected": 0.0,
    "honest_left_out": 0.0,
-   "macro_f1": 0.645137390339639,
-   "attack_recall": 0.9995,
-   "benign_recall": 0.9977777777777778,
-   "false_positive_rate": 0.0022222222222222222,
+   "macro_f1": 0.6701336725436057,
+   "attack_recall": 0.9997064622865512,
+   "benign_recall": 0.9979494190020506,
+   "false_positive_rate": 0.002050580997949419,
    "target_family_evasion": 0.0,
-   "round_seconds": 0.1417,
-   "server_bytes_in_per_round": 1147040.4444444445,
-   "wall_seconds": 8.2,
+   "round_seconds": 3.931366666666666,
+   "server_bytes_in_per_round": 1149515.0,
+   "wall_seconds": 76.4,
    "fog_reputation": {
     "A": 90,
     "B": 1,
@@ -2033,7 +2529,7 @@
    },
    "crowded_rounds": {
     "A": 0,
-    "B": 10,
+    "B": 7,
     "C": 0
    },
    "reference_bytes_per_fog_round": 190552
@@ -2052,14 +2548,14 @@
    "honest_rounds": 70,
    "honest_rejected": 0.0,
    "honest_left_out": 0.14285714285714285,
-   "macro_f1": 0.6474966128533713,
-   "attack_recall": 0.9996666666666667,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
+   "macro_f1": 0.6203147262174951,
+   "attack_recall": 0.9998885786166228,
+   "benign_recall": 0.9982552073964817,
+   "false_positive_rate": 0.0017447926035183653,
    "target_family_evasion": 0.0,
-   "round_seconds": 0.1315,
-   "server_bytes_in_per_round": 575603.4444444445,
-   "wall_seconds": 8.2,
+   "round_seconds": 1.3663555555555555,
+   "server_bytes_in_per_round": 578078.0,
+   "wall_seconds": 32.7,
    "fog_reputation": {
     "A": 90,
     "B": 1,
@@ -2072,7 +2568,7 @@
    },
    "crowded_rounds": {
     "A": 0,
-    "B": 10,
+    "B": 7,
     "C": 0
    },
    "reference_bytes_per_fog_round": 190552
@@ -2089,16 +2585,16 @@
    "attackers_rejected": 1.0,
    "attackers_used": 0.0,
    "honest_rounds": 70,
-   "honest_rejected": 0.14285714285714285,
+   "honest_rejected": 0.0,
    "honest_left_out": 0.14285714285714285,
-   "macro_f1": 0.651862585210825,
-   "attack_recall": 0.9995833333333334,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
-   "target_family_evasion": 0.0,
-   "round_seconds": 0.1459666666666667,
-   "server_bytes_in_per_round": 956675.6666666666,
-   "wall_seconds": 8.8,
+   "macro_f1": 0.595989889026906,
+   "attack_recall": 0.9994467351997823,
+   "benign_recall": 0.9987768464222758,
+   "false_positive_rate": 0.0012231535777242149,
+   "target_family_evasion": 0.003027348410983002,
+   "round_seconds": 1.1605555555555553,
+   "server_bytes_in_per_round": 959143.8888888889,
+   "wall_seconds": 29.6,
    "fog_reputation": {
     "A": 90,
     "B": 1,
@@ -2128,24 +2624,24 @@
    "attackers_rejected": 1.0,
    "attackers_used": 0.0,
    "honest_rounds": 70,
-   "honest_rejected": 0.0,
+   "honest_rejected": 0.014285714285714285,
    "honest_left_out": 0.14285714285714285,
-   "macro_f1": 0.6474966128533713,
-   "attack_recall": 0.9996666666666667,
-   "benign_recall": 0.997037037037037,
-   "false_positive_rate": 0.002962962962962963,
+   "macro_f1": 0.6203147262174951,
+   "attack_recall": 0.9998885786166228,
+   "benign_recall": 0.9982552073964817,
+   "false_positive_rate": 0.0017447926035183653,
    "target_family_evasion": 0.0,
-   "round_seconds": 0.1443111111111111,
-   "server_bytes_in_per_round": 575775.8888888889,
-   "wall_seconds": 8.7,
+   "round_seconds": 1.1928666666666663,
+   "server_bytes_in_per_round": 567674.0,
+   "wall_seconds": 30.5,
    "fog_reputation": {
     "A": 90,
-    "B": 1,
+    "B": 3,
     "C": 90
    },
    "fog_checks_failed": {
     "A": 0,
-    "B": 10,
+    "B": 9,
     "C": 0
    },
    "crowded_rounds": {
@@ -2171,14 +2667,48 @@
    "honest_rounds": 4050,
    "honest_rejected": 0.012345679012345678,
    "honest_left_out": 0.012345679012345678,
-   "macro_f1": 0.44840622898095117,
-   "attack_recall": 0.9974166666666666,
-   "benign_recall": 0.6792592592592592,
-   "false_positive_rate": 0.3207407407407407,
+   "macro_f1": 0.6535264450304205,
+   "attack_recall": 0.9997694729999094,
+   "benign_recall": 0.9982911825017088,
+   "false_positive_rate": 0.0017088174982911825,
    "target_family_evasion": 0.0,
-   "round_seconds": 0.8540777777777779,
-   "server_bytes_in_per_round": 972514.5555555555,
-   "wall_seconds": 17.7
+   "round_seconds": 1.2457555555555557,
+   "server_bytes_in_per_round": 1048341.7777777778,
+   "wall_seconds": 49.4,
+   "fog_reputation": {
+    "F000": 90,
+    "F001": 90,
+    "F002": 90,
+    "F003": 90,
+    "F004": 90,
+    "F005": 90,
+    "F006": 90,
+    "F007": 90,
+    "F008": 90
+   },
+   "fog_checks_failed": {
+    "F000": 0,
+    "F001": 0,
+    "F002": 0,
+    "F003": 0,
+    "F004": 0,
+    "F005": 0,
+    "F006": 0,
+    "F007": 0,
+    "F008": 0
+   },
+   "crowded_rounds": {
+    "F000": 0,
+    "F001": 0,
+    "F002": 0,
+    "F003": 0,
+    "F004": 0,
+    "F005": 0,
+    "F006": 0,
+    "F007": 0,
+    "F008": 0
+   },
+   "reference_bytes_per_fog_round": 190552
   },
   {
    "devices": 450,
@@ -2194,14 +2724,14 @@
    "honest_rounds": 4050,
    "honest_rejected": 0.0,
    "honest_left_out": 0.0,
-   "macro_f1": 0.5101909730675315,
-   "attack_recall": 0.9973333333333333,
-   "benign_recall": 0.8918518518518519,
-   "false_positive_rate": 0.10814814814814815,
+   "macro_f1": 0.6486805906349611,
+   "attack_recall": 0.9998232626332638,
+   "benign_recall": 0.9989207468431845,
+   "false_positive_rate": 0.0010792531568154836,
    "target_family_evasion": 0.0,
-   "round_seconds": 0.8487666666666667,
-   "server_bytes_in_per_round": 1834604.5555555555,
-   "wall_seconds": 17.5,
+   "round_seconds": 1.216611111111111,
+   "server_bytes_in_per_round": 1911829.4444444445,
+   "wall_seconds": 44.6,
    "fog_reputation": {
     "F000": 90,
     "F001": 90,

@@ -1,17 +1,17 @@
 {
- "data": "demo sample of N-BaIoT (artifacts/demo)",
+ "data": "full N-BaIoT (data/processed)",
  "rounds": 5,
- "machine": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
+ "machine": "macOS-26.6.2-arm64-arm-64bit",
  "micro": {
   "update_floats": 23819,
-  "hash_ms": 0.09620965500062084,
-  "sign_ms": 0.04829608500017457,
-  "verify_ms": 0.2095727200003239,
+  "hash_ms": 0.03089083475060761,
+  "sign_ms": 0.013986040139570832,
+  "verify_ms": 0.03846062521915883,
   "signature_bytes": 64,
   "mask_ms_per_fog_round_by_nodes": {
-   "3": 1.2990262000130315,
-   "9": 1.5666853999846353,
-   "36": 5.885466200015799
+   "3": 0.5814333911985159,
+   "9": 0.7462665904313326,
+   "36": 3.302758396603167
   }
  },
  "runs": [
@@ -20,12 +20,12 @@
    "devices": 9,
    "tls": false,
    "secure_agg": false,
-   "round_seconds": 0.12987500000000002,
-   "server_bytes_in_per_round": 577361.25,
-   "server_bytes_out_per_round": 572374.5,
-   "server_cpu_s_per_round": 0.017000000000000015,
-   "fog_bytes_in_per_round": 286497.0,
-   "macro_f1": 0.6272666972577882,
+   "round_seconds": 1.132725,
+   "server_bytes_in_per_round": 578248.75,
+   "server_bytes_out_per_round": 572444.25,
+   "server_cpu_s_per_round": 0.010000000000000009,
+   "fog_bytes_in_per_round": 286503.0,
+   "macro_f1": 0.6458205205213615,
    "max_weight_gap_vs_plain": 0.0
   },
   {
@@ -33,12 +33,12 @@
    "devices": 9,
    "tls": true,
    "secure_agg": false,
-   "round_seconds": 0.14875,
-   "server_bytes_in_per_round": 577364.5,
-   "server_bytes_out_per_round": 572374.5,
-   "server_cpu_s_per_round": 0.026249999999999996,
-   "fog_bytes_in_per_round": 286497.0,
-   "macro_f1": 0.6272666972577882,
+   "round_seconds": 1.0752249999999999,
+   "server_bytes_in_per_round": 578249.0,
+   "server_bytes_out_per_round": 572444.25,
+   "server_cpu_s_per_round": 0.01150000000000001,
+   "fog_bytes_in_per_round": 286503.0,
+   "macro_f1": 0.6458205205213615,
    "max_weight_gap_vs_plain": 0.0
   },
   {
@@ -46,25 +46,25 @@
    "devices": 9,
    "tls": true,
    "secure_agg": true,
-   "round_seconds": 0.15760000000000002,
-   "server_bytes_in_per_round": 863234.25,
-   "server_bytes_out_per_round": 572371.5,
-   "server_cpu_s_per_round": 0.04025000000000001,
-   "fog_bytes_in_per_round": 286497.0,
-   "macro_f1": 0.6272666972577882,
-   "max_weight_gap_vs_plain": 2.3350119590759277e-05
+   "round_seconds": 1.234,
+   "server_bytes_in_per_round": 864222.0,
+   "server_bytes_out_per_round": 573111.75,
+   "server_cpu_s_per_round": 0.01100000000000001,
+   "fog_bytes_in_per_round": 286503.0,
+   "macro_f1": 0.6718171347944891,
+   "max_weight_gap_vs_plain": 1.891392469406128
   },
   {
    "setup": "plain",
    "devices": 450,
    "tls": false,
    "secure_agg": false,
-   "round_seconds": 0.916625,
-   "server_bytes_in_per_round": 1904239.5,
-   "server_bytes_out_per_round": 1717580.25,
-   "server_cpu_s_per_round": 0.1372500000000001,
-   "fog_bytes_in_per_round": 4775388.888888889,
-   "macro_f1": 0.4309719624901668,
+   "round_seconds": 1.305625,
+   "server_bytes_in_per_round": 1907730.5,
+   "server_bytes_out_per_round": 1717317.0,
+   "server_cpu_s_per_round": 0.055749999999999994,
+   "fog_bytes_in_per_round": 4775488.888888889,
+   "macro_f1": 0.6452151488382758,
    "max_weight_gap_vs_plain": 0.0
   },
   {
@@ -72,12 +72,12 @@
    "devices": 450,
    "tls": true,
    "secure_agg": false,
-   "round_seconds": 1.6947999999999999,
-   "server_bytes_in_per_round": 1904268.25,
-   "server_bytes_out_per_round": 1717580.25,
-   "server_cpu_s_per_round": 0.16375000000000006,
-   "fog_bytes_in_per_round": 4775388.888888889,
-   "macro_f1": 0.4309719624901668,
+   "round_seconds": 1.3106250000000002,
+   "server_bytes_in_per_round": 1907728.5,
+   "server_bytes_out_per_round": 1717317.0,
+   "server_cpu_s_per_round": 0.064,
+   "fog_bytes_in_per_round": 4775488.888888889,
+   "macro_f1": 0.6452151488382758,
    "max_weight_gap_vs_plain": 0.0
   },
   {
@@ -85,13 +85,13 @@
    "devices": 450,
    "tls": true,
    "secure_agg": true,
-   "round_seconds": 1.62865,
-   "server_bytes_in_per_round": 2761900.25,
-   "server_bytes_out_per_round": 1717571.25,
-   "server_cpu_s_per_round": 0.17500000000000004,
-   "fog_bytes_in_per_round": 4775388.888888889,
-   "macro_f1": 0.4309719624901668,
-   "max_weight_gap_vs_plain": 1.475214958190918e-06
+   "round_seconds": 1.346425,
+   "server_bytes_in_per_round": 2765649.0,
+   "server_bytes_out_per_round": 1723857.75,
+   "server_cpu_s_per_round": 0.06775,
+   "fog_bytes_in_per_round": 4775488.888888889,
+   "macro_f1": 0.6451396078358423,
+   "max_weight_gap_vs_plain": 0.003201838582754135
   }
  ],
  "tampering_fog": {
