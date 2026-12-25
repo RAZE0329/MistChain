@@ -188,7 +188,8 @@ def _wait_for(out: mp.Queue, kind: str, name, deadline: float, seen: dict, watch
         except queue.Empty:
             for p in watch or []:
                 if p.exitcode not in (None, 0):
-                    raise RuntimeError(f"process {p.name} stopped with exit code {p.exitcode} (out of memory?)") from None
+                    how = f"was killed by signal {-p.exitcode}" if p.exitcode < 0 else f"stopped with exit code {p.exitcode}"
+                    raise RuntimeError(f"process {p.name} {how}") from None
             continue
         seen[(item[0], item[1])] = item[2]
     return seen.pop((kind, name))
