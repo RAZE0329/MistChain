@@ -237,3 +237,34 @@ def test_many_devices_waiting_for_a_round_do_not_queue(monkeypatch):
         assert max(s for s, _ in took) < 4.0  # one after another, the last would wait 30 x 0.5 s
     finally:
         fed.close()
+
+
+def test_a_device_gone_for_two_rounds_no_longer_holds_up_the_round_and_can_still_come_back(federation):
+    """The first round without a device waits for its fog node's deadline; the next waits a short grace; after
+    that the round closes as soon as everyone else is in. A device that comes back late is refused once, and
+    from then on its fog node waits the grace for it again."""
+    f = federation(rounds=6)
+    f.register()
+    for after in range(4):
+        f.round(after, skip=(9,))
+        f.wait_round(after + 1)
+    seconds = [t["seconds"] for t in f.server.timeline]
+    assert [t["absent"] for t in f.server.timeline] == [[9]] * 4
+    assert seconds[0] > TIMEOUT / 2  # the fog node's deadline: nobody knows yet that it is gone
+    assert max(seconds[2:4]) < seconds[0] - 1.0  # presumed gone: no deadline, no grace
+    announced = {d.id: d.next_round(4) for d in f.devices.values()}
+    for d in f.devices.values():  # device 9 last: everyone else is in before it, so its round has closed
+        round_no, w = announced[d.id]
+        if d.id == 9:
+            with pytest.raises(WireError, match="not open"):
+                d.send(round_no, d.train(round_no, w))
+        else:
+            d.send(round_no, d.train(round_no, w))
+    f.wait_round(5)
+    assert 9 in f.fogs["C"].tried_late  # it tried, so its fog node will wait the short grace for it again
+    announced = {d.id: d.next_round(5) for d in f.devices.values()}
+    for d in sorted(f.devices.values(), key=lambda d: d.id != 9):  # device 9 first, so the test does not race the grace
+        d.send(announced[d.id][0], d.train(*announced[d.id]))
+    assert f.server.wait(20) and f.server.error is None
+    assert [t["absent"] for t in f.server.timeline][4:] == [[9], []]
+    assert [r for r in f.server.records if r["client"] == 9][-1]["included"]
