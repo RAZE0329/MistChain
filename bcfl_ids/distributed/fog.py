@@ -68,6 +68,8 @@ class FogNode:
         self.pending: dict[int, dict[int, dict]] = {}  # round -> device -> update (only the open round)
         self.closed_through = 0  # rounds up to this one are closed here
         self.absent_last: set[int] = set()  # devices that did not report in the last round closed here
+        self.absent_streak: dict[int, int] = {}  # rounds in a row each device has not reported
+        self.tried_late: set[int] = set()  # devices that sent an update after its round closed: alive, but slow
         self.round_timeout = round_timeout
         self.node_key = node_key or SigningKey()
         self._signer = (name, self.node_key)
@@ -272,6 +274,9 @@ class FogNode:
         if not all(isinstance(v, int) and not isinstance(v, bool) for v in (round_no, n)) or n <= 0:
             self._refuse("round and row count must be whole numbers")
         if round_no <= self.closed_through or round_no != self._open_round():
+            if round_no <= self.closed_through:
+                with self._lock:
+                    self.tried_late.add(device)
             self._refuse(f"round {round_no} is not open")
         size = len(self._round[1])
         if payload is None or payload.dtype != np.float32 or payload.size != size:
@@ -292,12 +297,17 @@ class FogNode:
             ready = len(box) == len(self.devices)
             # Everyone who reported last round is in: the absentees get a short grace, not the full wait.
             grace = not ready and set(self.devices) - self.absent_last <= set(box) and device not in self.absent_last
+            if grace:
+                # A device that missed only the last round, or that answered late, may be back; one silent
+                # for longer is presumed gone, and the round closes at once. It rejoins whenever it is in time.
+                hopeful = [d for d in self.devices if d not in box and (self.absent_streak.get(d, 0) <= 1 or d in self.tried_late)]
+                grace_seconds = max(0.5, min(5.0, 0.05 * self.round_timeout)) if hopeful else 0.0
             if ready:
                 self._take(round_no)
         if first and not ready:
             self._timer(self.round_timeout / 2, round_no)
         if grace:
-            self._timer(max(0.5, min(5.0, 0.05 * self.round_timeout)), round_no)
+            self._timer(grace_seconds, round_no)
         if ready:
             # In the background, so the device is not held up while this node waits for the others.
             threading.Thread(target=self._close_round, args=(round_no, box), daemon=True).start()
@@ -313,6 +323,9 @@ class FogNode:
         self.closed_through = max(self.closed_through, round_no)
         box = self.pending.pop(round_no, {})
         self.absent_last = set(self.devices) - set(box)
+        for d in self.devices:
+            self.absent_streak[d] = self.absent_streak.get(d, 0) + 1 if d in self.absent_last else 0
+        self.tried_late -= set(box)
         return box
 
     def _deadline(self, round_no: int) -> None:
