@@ -59,8 +59,8 @@ FORWARD_MODES = ("updates", "aggregate")
 SPOT_CHECKS = 3  # held-back updates per fog node per round that the server fetches and re-scores
 RECHECK_TOLERANCE = 1e-3  # a fog node's cosine and size ratio may differ from the server's by rounding only
 ROUND_TIMEOUT = 600.0  # seconds; see the module docstring
-LIVE_CACHE_SECONDS = 1.0
-GRACE_SHARE = 0.05  # of the round timeout: how long to wait for nodes that missed the last round  # /metrics with live=true asks every fog node at most this often
+LIVE_CACHE_SECONDS = 1.0  # /metrics with live=true asks every fog node at most this often
+GRACE_SHARE = 0.05  # of the round timeout: how long to wait for nodes that missed only the last round
 
 
 def _missing_record(fog) -> dict:
@@ -92,6 +92,8 @@ class AggregationServer:
         self.reported: set[str] = set()  # fog nodes whose batch arrived this round
         self.fog_problems: dict[str, list[str]] = {}  # this round: what was wrong with each node's batch
         self.missed: set[str] = set()  # fog nodes that did not report last round
+        self.missed_streak: dict[str, int] = {}  # rounds in a row each fog node has not reported
+        self.late_fogs: set[str] = set()  # fog nodes that sent something after their round closed: alive, but slow
         self.dropped: list[int] = []  # devices that never registered
         self.secure_note: str | None = None
         self.topology = topology
@@ -183,6 +185,13 @@ class AggregationServer:
     def _expected_in(self, have: set[str]) -> bool:
         """Every fog node that reported last round is in `have`: the rest get only a short grace."""
         return set(self.active_fogs) - self.missed <= have
+
+    def _grace_for(self, have: set[str]) -> float:
+        """How long to wait for the fog nodes not in `have`. A node that missed only the last round, or that
+        answered late, may be back: it gets a short grace. One silent for longer is presumed gone, and the
+        round goes on at once; it still takes part whenever it reports in time again."""
+        hopeful = [f for f in set(self.active_fogs) - have if self.missed_streak.get(f, 0) <= 1 or f in self.late_fogs]
+        return self._grace_seconds() if hopeful else 0.0
 
     def _open_round(self) -> None:
         self._grace = {}
@@ -354,6 +363,8 @@ class AggregationServer:
                 problems.append("did not mask its combined update")
         with self._cv:
             if round_no != self.round or fog in self.reported:
+                if isinstance(round_no, int) and round_no < self.round:
+                    self.late_fogs.add(fog)
                 raise WireError(f"batch for round {round_no} arrived after the round closed")
             self.reported.add(fog)
             self.fog_problems[fog] = problems
@@ -385,7 +396,7 @@ class AggregationServer:
                 if len(self.references) == len(self.active_fogs):
                     self._settle_reference()
                 elif self._expected_in(set(self.references)):
-                    self._grace.setdefault("reference", time.monotonic() + self._grace_seconds())
+                    self._grace.setdefault("reference", time.monotonic() + self._grace_for(set(self.references)))
             self._cv.wait_for(lambda: self.reference is not None or self.done, timeout=POLL_SECONDS)
             if self.done:
                 return {"done": True}, None
@@ -533,7 +544,7 @@ class AggregationServer:
                     raise WireError(f"device {device} already sent an update for round {round_no}")
             self.inbox.update({d: item for d, item in arrived.items() if d in self.stats})
             if len(self.inbox) < len(self.devices) and self.active_fogs and self._expected_in(self.reported):
-                self._grace.setdefault("round", time.monotonic() + self._grace_seconds())
+                self._grace.setdefault("round", time.monotonic() + self._grace_for(self.reported))
             if len(self.inbox) == len(self.devices):
                 try:
                     self._close_round()
@@ -636,6 +647,9 @@ class AggregationServer:
         self.models.append({"round": round_no, "model_hash": model_hash, "accepted": accepted})
         self._log_round(round_no, accepted, rejected, absent)
         self.missed = {f for f in self.active_fogs if f not in self.reported}
+        for f in self.active_fogs:
+            self.missed_streak[f] = self.missed_streak.get(f, 0) + 1 if f in self.missed else 0
+        self.late_fogs -= self.reported
         self.inbox = {}
         self.fog_sums = {}
         self.references = {}

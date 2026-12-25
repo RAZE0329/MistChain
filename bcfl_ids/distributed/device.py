@@ -51,6 +51,8 @@ def patiently(call, patience: float = PATIENCE_SECONDS):
                 raise
             time.sleep(1.0)
 
+FOG_RETRY_SECONDS = 5.0  # how long one request to an unreachable fog node keeps retrying; patiently() retries after that
+
 # Attacks one device can carry out alone. Crafted attacks also need the attackers' channel.
 DEVICE_ATTACKS = {"none", "label_flip", "random_weights", "sign_flip", "scaling", "targeted_evasion", "scaler_poison"}
 
@@ -94,13 +96,26 @@ class Device:
     def next_round(self, after: int) -> tuple[int, torch.Tensor] | None:
         """Wait for the round after `after`. None once the run is over."""
         while True:
-            header, payload = post(self.report_url, "/round", {"after": after, "device": self.id})
+            try:
+                header, payload = post(self.report_url, "/round", {"after": after, "device": self.id}, wait_for=FOG_RETRY_SECONDS)
+            except WireError:
+                if self.report_url != self.server_url and self._run_over():
+                    return None  # its fog node is gone, and so is the run: nothing left to wait for
+                raise
             if header.get("done"):
                 if header.get("error"):
                     raise RunEnded(f"the server stopped: {header['error']}")
                 return None
             if not header.get("wait"):
                 return int(header["round"]), torch.from_numpy(payload.astype(np.float32))
+
+    def _run_over(self) -> bool:
+        """Ask the server directly whether the run has ended, when the fog node cannot be reached."""
+        try:
+            header, _ = post(self.server_url, "/round", {"after": 0, "peek": True}, wait_for=0)
+        except WireError:
+            return False
+        return bool(header.get("done"))
 
     def train(self, round_no: int, w: torch.Tensor) -> torch.Tensor | None:
         """One local epoch. A crafted attacker shares its honest update with the others and returns None."""
